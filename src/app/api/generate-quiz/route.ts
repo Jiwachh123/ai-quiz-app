@@ -10,9 +10,13 @@ type Difficulty = "easy" | "medium" | "hard";
 function createPrompt(
   topic: string,
   count: number,
-  difficulty: Difficulty
+  difficulty: Difficulty,
+  sourceText = ""
 ) {
-  return `Generate exactly ${count} educational multiple-choice questions about "${topic}".
+  const source = sourceText
+    ? `\nBase the questions ONLY on this study material:\n"""\n${sourceText}\n"""\n`
+    : "";
+  return `Generate exactly ${count} educational multiple-choice questions about "${topic}".${source}
 
 Difficulty: ${difficulty}.
 
@@ -210,6 +214,8 @@ export async function POST(request: Request) {
 
     const count = Number(body.count);
     const difficulty = body.difficulty as Difficulty;
+    const sourceText =
+      typeof body.sourceText === "string" ? body.sourceText.trim().slice(0, 8000) : "";
 
     if (
       !topic ||
@@ -234,7 +240,8 @@ export async function POST(request: Request) {
       const prompt = createPrompt(
         topic,
         currentCount,
-        difficulty
+        difficulty,
+        sourceText
       );
 
       const providers = [

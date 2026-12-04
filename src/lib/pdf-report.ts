@@ -364,3 +364,107 @@ export function downloadSingleQuizReportPdf(attempt: QuizAttempt, studentName: s
     `Quiz_Report_${toAscii(attempt.topic).replace(/[^A-Za-z0-9]+/g, "_")}_${attempt.score}pct.pdf`
   );
 }
+
+// ---------- Classroom PDFs (teacher) ----------
+
+function makeWriter() {
+  const lines: PdfLine[] = [];
+  const add = (text: string, style: Partial<PdfLine> = {}) => {
+    const size = style.size ?? 10;
+    const wrapped = wrapText(text, Math.floor(880 / size));
+    wrapped.forEach((line, i) =>
+      lines.push({ ...style, size, text: line, spaceAfter: i === wrapped.length - 1 ? style.spaceAfter : 0 })
+    );
+  };
+  const heading = (text: string) => {
+    lines.push({ text: "", size: 6 });
+    add(text, { size: 12, bold: true, color: [0.2, 0.25, 0.6], spaceAfter: 4 });
+  };
+  return { lines, add, heading };
+}
+
+const safeFile = (s: string) => s.replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-") || "quiz";
+
+export interface ClassroomQuizForPdf {
+  title: string;
+  topic: string;
+  difficulty: string;
+  dueAt: string;
+  questions: { question: string; options: string[]; correctAnswer: number; explanation?: string }[];
+}
+
+// Teacher export: question paper (no answers) or answer key (with answers + explanations)
+export function downloadQuizPaperPdf(quiz: ClassroomQuizForPdf, withAnswers: boolean) {
+  const { lines, add, heading } = makeWriter();
+  const green: [number, number, number] = [0.02, 0.5, 0.3];
+
+  add(withAnswers ? "QUIZ - ANSWER KEY" : "QUIZ - QUESTION PAPER", { size: 16, bold: true, color: [0.31, 0.27, 0.9], spaceAfter: 4 });
+  add(quiz.title, { size: 12, bold: true });
+  add(
+    `Topic: ${quiz.topic} | Difficulty: ${quiz.difficulty} | Questions: ${quiz.questions.length} | Deadline: ${new Date(quiz.dueAt).toLocaleString()}`,
+    { size: 9, color: [0.4, 0.45, 0.52], spaceAfter: 6 }
+  );
+  if (!withAnswers) add("Name: ______________________    Roll No: ______________    Date: ____________", { size: 10, spaceAfter: 6 });
+
+  heading(withAnswers ? "QUESTIONS WITH CORRECT ANSWERS" : "QUESTIONS");
+  quiz.questions.forEach((q, idx) => {
+    add(`Q${idx + 1}. ${q.question}`, { size: 10, bold: true, spaceAfter: 2 });
+    q.options.forEach((opt, i) => {
+      const correct = withAnswers && i === q.correctAnswer;
+      add(`   ${String.fromCharCode(65 + i)}) ${opt}${correct ? "   <-- correct" : ""}`, {
+        size: 10,
+        color: correct ? green : undefined,
+        bold: correct,
+      });
+    });
+    if (withAnswers && q.explanation) add(`   Explanation: ${q.explanation}`, { size: 9, color: [0.35, 0.4, 0.5] });
+    lines.push({ text: "", size: 5 });
+  });
+
+  triggerDownload(buildMultiPagePdfBlob(lines), `${safeFile(quiz.title)}-${withAnswers ? "answer-key" : "question-paper"}.pdf`);
+}
+
+export interface ClassReportStudent {
+  name: string;
+  email: string;
+  submitted: boolean;
+  score: number;
+  correct: number;
+  total: number;
+  timeTaken: number;
+  rank: number | null;
+}
+
+// Teacher export: ranked class report
+export function downloadClassReportPdf(quiz: { title: string; topic: string; dueAt: string }, students: ClassReportStudent[], questionCount: number) {
+  const { lines, add, heading } = makeWriter();
+  const submitted = students.filter((s) => s.submitted);
+  const avg = submitted.length ? Math.round(submitted.reduce((t, s) => t + s.score, 0) / submitted.length) : 0;
+
+  add("CLASS PERFORMANCE REPORT", { size: 16, bold: true, color: [0.31, 0.27, 0.9], spaceAfter: 4 });
+  add(quiz.title, { size: 12, bold: true });
+  add(`Topic: ${quiz.topic} | Deadline: ${new Date(quiz.dueAt).toLocaleString()} | Generated: ${new Date().toLocaleString()}`, {
+    size: 9,
+    color: [0.4, 0.45, 0.52],
+  });
+
+  heading("SUMMARY");
+  add(`Students joined: ${students.length} | Submitted: ${submitted.length} | Did not submit: ${students.length - submitted.length}`);
+  add(`Class average: ${avg}% | Highest: ${submitted.length ? Math.max(...submitted.map((s) => s.score)) : 0}% | Lowest: ${submitted.length ? Math.min(...submitted.map((s) => s.score)) : 0}%`);
+  add(`Total questions: ${questionCount}`);
+
+  heading("RANKING");
+  add("Rank | Student | Score | Correct | Time", { bold: true });
+  submitted.forEach((s) =>
+    add(`#${s.rank ?? "-"} | ${s.name} (${s.email}) | ${s.score}% | ${s.correct}/${s.total} | ${s.timeTaken}s`)
+  );
+  if (!submitted.length) add("No student submitted this quiz.");
+
+  const missed = students.filter((s) => !s.submitted);
+  if (missed.length) {
+    heading("NOT SUBMITTED");
+    missed.forEach((s) => add(`- ${s.name} (${s.email})`));
+  }
+
+  triggerDownload(buildMultiPagePdfBlob(lines), `${safeFile(quiz.title)}-class-report.pdf`);
+}
