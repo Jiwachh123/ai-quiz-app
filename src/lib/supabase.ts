@@ -20,7 +20,9 @@ async function request(method: string, table: string, query = "", body?: unknown
     method,
     headers: {
       apikey: key,
-      Authorization: `Bearer ${key}`,
+      // Old-style keys (start with "eyJ") are JWTs and go in Authorization too.
+      // New-style secret keys (start with "sb_secret_") only go in the apikey header.
+      ...(key.startsWith("eyJ") ? { Authorization: `Bearer ${key}` } : {}),
       "Content-Type": "application/json",
       Prefer: "return=representation",
       ...extra,
