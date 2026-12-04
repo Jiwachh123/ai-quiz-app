@@ -136,3 +136,17 @@ GitHub: [@Jiwachh123](https://github.com/Jiwachh123)
 ---
 
 Built with ❤️ for educational purposes.
+## Classroom (teachers and students)
+
+Teachers create AI-generated quizzes with a deadline and a 6-letter join code. Students join with the code and
+can attempt the quiz only until the deadline. After the deadline every submission is ranked, the teacher gets a
+ranked class report (screen + PDF) and each student keeps the quiz, answers and rank permanently.
+
+Setup:
+1. Create a free project at https://supabase.com.
+2. Supabase > SQL Editor > New query > paste the whole file `supabase/schema.sql` > Run.
+3. Supabase > Project Settings > API: copy the Project URL and the `service_role` key.
+4. Add to `.env.local`: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `QUIZ_SESSION_SECRET` (see `.env.local.example`).
+5. Restart `npm run dev` and open `/classroom`.
+
+The service role key is server-only. Never commit `.env.local`.
