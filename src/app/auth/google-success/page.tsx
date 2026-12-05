@@ -20,7 +20,13 @@ function GoogleSuccessContent() {
 
     loginWithGoogleToken(token)
       .then((result) => {
-        if (result.success) router.replace("/dashboard");
+        if (result.success) {
+          router.replace(
+            searchParams.get("next") === "classroom"
+              ? `/classroom/${result.classroomRole ?? "student"}`
+              : "/dashboard"
+          );
+        }
         else setError(result.message);
       })
       .catch(() => setError("Could not complete Google Sign-In."));
@@ -33,7 +39,7 @@ function GoogleSuccessContent() {
           <AlertCircle className="w-10 h-10 text-rose-400 mx-auto" />
           <p className="text-sm text-rose-300">{error}</p>
           <Link
-            href="/login"
+            href={searchParams.get("next") === "classroom" ? "/classroom" : "/login"}
             className="inline-block px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold"
           >
             Back to Login

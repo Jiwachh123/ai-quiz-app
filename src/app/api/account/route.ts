@@ -8,7 +8,14 @@ import { emailKey } from "@/lib/email-key";
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 function publicUser(row: any) {
-  return { id: row.id, name: row.name, email: row.email, role: "student" as const, createdAt: row.created_at };
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: "student" as const, // role used by the main app
+    classroomRole: row.role as "teacher" | "student", // real role used by Classroom
+    createdAt: row.created_at,
+  };
 }
 
 async function findByEmail(email: string) {
@@ -34,14 +41,14 @@ export async function POST(request: Request) {
     const rawEmail = String(body.email || "");
 
     if (action === "google") {
-      const data = decryptSession<{ email: string; name: string; exp: number }>(String(body.token || ""));
+      const data = decryptSession<{ email: string; name: string; exp: number; role?: string }>(String(body.token || ""));
       if (Date.now() > data.exp) return fail("Google session expired. Please try again.");
       let row = await findByEmail(data.email);
       if (!row) {
         [row] = await dbInsert("classroom_users", {
           name: (data.name || "Google Student").trim(),
           email: emailKey(data.email),
-          role: "student",
+          role: data.role === "teacher" ? "teacher" : "student",
           password_hash: await hashPassword(randomBytes(24).toString("hex")), // Google users sign in with Google
         });
       }

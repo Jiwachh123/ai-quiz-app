@@ -22,5 +22,11 @@ export async function GET(request: Request) {
   googleAuthUrl.searchParams.set("scope", "openid email profile");
   googleAuthUrl.searchParams.set("prompt", "select_account");
 
+  // Classroom sign-in passes along which role a NEW account should get
+  if (url.searchParams.get("next") === "classroom") {
+    const role = url.searchParams.get("role") === "teacher" ? "teacher" : "student";
+    googleAuthUrl.searchParams.set("state", `classroom:${role}`);
+  }
+
   return NextResponse.redirect(googleAuthUrl.toString());
 }

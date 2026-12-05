@@ -142,8 +142,10 @@ export function logoutUser() {
   } catch {}
 }
 
-export async function loginWithGoogleToken(token: string): Promise<{ success: boolean; message: string; user?: User }> {
+export async function loginWithGoogleToken(
+  token: string
+): Promise<{ success: boolean; message: string; user?: User; classroomRole?: "teacher" | "student" }> {
   const r = await callAccount({ action: "google", token });
   if (!r.ok || !r.user) return { success: false, message: r.error || "Could not complete Google Sign-In." };
-  return { success: true, message: "OK", user: await finishLogin(r.user) };
+  return { success: true, message: "OK", user: await finishLogin(r.user), classroomRole: (r as any).classroomRole };
 }
