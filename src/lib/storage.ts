@@ -13,6 +13,7 @@ import {
   WeeklyProgressPoint,
 } from "@/types";
 import { getUsers } from "@/lib/auth";
+import { notifyChanged } from "@/lib/cloud-sync";
 import { v4 as uuidv4 } from "uuid";
 
 const QUIZZES_KEY = "ai_quiz_quizzes";
@@ -44,6 +45,7 @@ export function saveQuiz(quiz: Quiz) {
     quizzes.push(quiz);
   }
   localStorage.setItem(QUIZZES_KEY, JSON.stringify(quizzes));
+  notifyChanged("quiz");
 }
 
 export function getQuizById(id: string): Quiz | undefined {
@@ -66,6 +68,7 @@ export function deleteQuiz(id: string) {
   if (typeof window === "undefined") return;
   const quizzes = getQuizzes().filter((q) => q.id !== id);
   localStorage.setItem(QUIZZES_KEY, JSON.stringify(quizzes));
+  notifyChanged("quiz");
 }
 
 export function updateQuestionInQuiz(
@@ -81,6 +84,7 @@ export function updateQuestionInQuiz(
       q.id === questionId ? { ...q, ...updatedFields } : q
     );
     localStorage.setItem(QUIZZES_KEY, JSON.stringify(quizzes));
+    notifyChanged("quiz");
   }
 }
 
@@ -216,6 +220,7 @@ export function saveAttempt(attempt: QuizAttempt) {
     attempts.push(attempt);
   }
   localStorage.setItem(ATTEMPTS_KEY, JSON.stringify(attempts));
+  notifyChanged("attempt");
 }
 
 export function updateAttemptFeedback(attemptId: string, aiFeedback: string) {
@@ -228,6 +233,7 @@ export function updateAttemptFeedback(attemptId: string, aiFeedback: string) {
       aiPersonalizedFeedback: aiFeedback,
     };
     localStorage.setItem(ATTEMPTS_KEY, JSON.stringify(attempts));
+    notifyChanged("attempt");
   }
 }
 
@@ -259,6 +265,7 @@ export function getAllRevisionCards(): RevisionCard[] {
 export function saveAllRevisionCards(cards: RevisionCard[]) {
   if (typeof window === "undefined") return;
   localStorage.setItem(REVISION_KEY, JSON.stringify(cards));
+  notifyChanged("revision");
 }
 
 export function getRevisionCardsByUser(userId: string): RevisionCard[] {
@@ -368,6 +375,7 @@ export function saveStudyPlan(plan: StudyPlan) {
     plans.push(plan);
   }
   localStorage.setItem(STUDY_PLAN_KEY, JSON.stringify(plans));
+  notifyChanged("plan");
 }
 
 export function toggleStudyPlanDayComplete(userId: string, dayNumber: number): StudyPlan | null {

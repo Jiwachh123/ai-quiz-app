@@ -77,7 +77,7 @@ export default function RegisterPage() {
       setError("Password must be at least 8 characters long.");
       return;
     }
-    if (isEmailRegistered(email)) {
+    if (await isEmailRegistered(email)) {
       setError("This email is already registered. Please sign in instead.");
       return;
     }
@@ -118,7 +118,7 @@ export default function RegisterPage() {
         return;
       }
 
-      const result = await registerUser(name, email, password);
+      const result = await registerUser(name, email, password, otpToken, otpInput.trim());
       if (result.success && result.user) {
         router.push("/dashboard");
       } else {

@@ -1,6 +1,6 @@
 import { User } from "@/types";
-import { v4 as uuidv4 } from "uuid";
-import bcrypt from "bcryptjs";
+import { hydrateFromServer } from "@/lib/cloud-sync";
+import { emailKey } from "@/lib/email-key";
 
 const USERS_KEY = "ai_quiz_users";
 const CURRENT_USER_KEY = "ai_quiz_current_user";
@@ -28,14 +28,13 @@ export function saveUsers(users: User[]) {
   localStorage.setItem(USERS_KEY, JSON.stringify(users));
 }
 
-export function isEmailRegistered(email: string): boolean {
-  const users = getUsers();
-  return users.some((u) => u.email.toLowerCase() === email.toLowerCase().trim());
+// Old accounts that only exist in this browser (created before the cloud database)
+function hasLegacyAccount(email: string): boolean {
+  return getUsers().some((u) => emailKey(u.email) === emailKey(email));
 }
 
 export function getUserNameByEmail(email: string): string {
-  const users = getUsers();
-  const found = users.find((u) => u.email.toLowerCase() === email.toLowerCase().trim());
+  const found = getUsers().find((u) => emailKey(u.email) === emailKey(email));
   return found?.name || "Student";
 }
 
@@ -54,40 +53,50 @@ export function setCurrentUser(user: User | null) {
   }
 }
 
+async function callAccount(payload: object): Promise<{ ok: boolean; error?: string; user?: User }> {
+  try {
+    const res = await fetch("/api/account", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) return { ok: false, error: data.error || "Request failed" };
+    return { ok: true, user: data.user as User, ...data };
+  } catch {
+    return { ok: false, error: "Could not reach the server. Check your internet and try again." };
+  }
+}
+
+// Saves the user locally, then downloads their cloud data (quizzes, attempts, revision, plan)
+async function finishLogin(user: User): Promise<User> {
+  setCurrentUser(user);
+  await hydrateFromServer();
+  return user;
+}
+
+export async function isEmailRegistered(email: string): Promise<boolean> {
+  const r = await callAccount({ action: "exists", email });
+  return Boolean((r as any).exists);
+}
+
+// Used by "Forgot password": true for cloud accounts AND old browser-only accounts
+export async function canResetPassword(email: string): Promise<boolean> {
+  return hasLegacyAccount(email) || (await isEmailRegistered(email));
+}
+
 export async function registerUser(
   name: string,
   email: string,
-  password: string
+  password: string,
+  otpToken: string,
+  otp: string
 ): Promise<{ success: boolean; message: string; user?: User }> {
   const pwdCheck = validatePassword(password);
-  if (!pwdCheck.valid) {
-    return { success: false, message: pwdCheck.message };
-  }
-
-  const users = getUsers();
-  const existingUser = users.find((u) => u.email.toLowerCase() === email.toLowerCase().trim());
-
-  if (existingUser) {
-    return { success: false, message: "Email already registered" };
-  }
-
-  const hashedPassword = await bcrypt.hash(password, 10);
-  const newUser: User = {
-    id: uuidv4(),
-    name: name.trim(),
-    email: email.toLowerCase().trim(),
-    password: hashedPassword,
-    role: "student",
-    createdAt: new Date().toISOString(),
-  };
-
-  users.push(newUser);
-  saveUsers(users);
-
-  const { password: _, ...safeUser } = newUser;
-  setCurrentUser(safeUser as User);
-
-  return { success: true, message: "Registration successful", user: safeUser as User };
+  if (!pwdCheck.valid) return { success: false, message: pwdCheck.message };
+  const r = await callAccount({ action: "register", name, email, password, otpToken, otp });
+  if (!r.ok || !r.user) return { success: false, message: r.error || "Registration failed" };
+  return { success: true, message: "Registration successful", user: await finishLogin(r.user) };
 }
 
 export async function loginUser(
@@ -95,78 +104,46 @@ export async function loginUser(
   password: string
 ): Promise<{ success: boolean; message: string; user?: User }> {
   const pwdCheck = validatePassword(password);
-  if (!pwdCheck.valid) {
-    return { success: false, message: pwdCheck.message };
-  }
-
-  const users = getUsers();
-  const user = users.find((u) => u.email.toLowerCase() === email.toLowerCase().trim());
-
-  if (!user) {
-    return { success: false, message: "Invalid email or password" };
-  }
-
-  const isValid = await bcrypt.compare(password, user.password);
-  if (!isValid) {
-    return { success: false, message: "Invalid email or password" };
-  }
-
-  const { password: _, ...safeUser } = user;
-  safeUser.role = "student";
-  setCurrentUser(safeUser as User);
-
-  return { success: true, message: "Login successful", user: safeUser as User };
+  if (!pwdCheck.valid) return { success: false, message: pwdCheck.message };
+  const r = await callAccount({ action: "login", email, password });
+  if (!r.ok || !r.user) return { success: false, message: r.error || "Invalid email or password" };
+  return { success: true, message: "Login successful", user: await finishLogin(r.user) };
 }
 
 export async function resetUserPassword(
   email: string,
-  newPassword: string
+  newPassword: string,
+  otpToken: string,
+  otp: string
 ): Promise<{ success: boolean; message: string }> {
   const pwdCheck = validatePassword(newPassword);
-  if (!pwdCheck.valid) {
-    return { success: false, message: pwdCheck.message };
-  }
-
-  const users = getUsers();
-  const userIndex = users.findIndex(
-    (u) => u.email.toLowerCase() === email.toLowerCase().trim()
-  );
-
-  if (userIndex === -1) {
-    return { success: false, message: "No account found with this email address." };
-  }
-
-  const hashedPassword = await bcrypt.hash(newPassword, 10);
-  users[userIndex].password = hashedPassword;
-  saveUsers(users);
-
+  if (!pwdCheck.valid) return { success: false, message: pwdCheck.message };
+  const r = await callAccount({
+    action: "reset",
+    email,
+    password: newPassword,
+    otpToken,
+    otp,
+    name: getUserNameByEmail(email),
+  });
+  if (!r.ok) return { success: false, message: r.error || "Could not reset password" };
   return { success: true, message: "Password updated successfully! You can now sign in." };
 }
 
 export function logoutUser() {
   setCurrentUser(null);
+  try {
+    fetch("/api/classroom/auth", {
+      method: "POST",
+      keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "logout" }),
+    });
+  } catch {}
 }
 
-export function loginOrRegisterGoogleUser(name: string, email: string): User {
-  const users = getUsers();
-  const normalizedEmail = email.toLowerCase().trim();
-  let user = users.find((u) => u.email.toLowerCase() === normalizedEmail);
-
-  if (!user) {
-    user = {
-      id: uuidv4(),
-      name: name.trim() || "Google Student",
-      email: normalizedEmail,
-      password: "GOOGLE_OAUTH_USER",
-      role: "student",
-      createdAt: new Date().toISOString(),
-    };
-    users.push(user);
-    saveUsers(users);
-  }
-
-  const { password: _, ...safeUser } = user;
-  safeUser.role = "student";
-  setCurrentUser(safeUser as User);
-  return safeUser as User;
+export async function loginWithGoogleToken(token: string): Promise<{ success: boolean; message: string; user?: User }> {
+  const r = await callAccount({ action: "google", token });
+  if (!r.ok || !r.user) return { success: false, message: r.error || "Could not complete Google Sign-In." };
+  return { success: true, message: "OK", user: await finishLogin(r.user) };
 }

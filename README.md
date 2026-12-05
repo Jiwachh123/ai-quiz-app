@@ -150,3 +150,10 @@ Setup:
 5. Restart `npm run dev` and open `/classroom`.
 
 The service role key is server-only. Never commit `.env.local`.
+
+## Cloud database for every user
+
+All accounts (email/OTP, Google, classroom) and all user data (quizzes, attempts, revision cards, study plan) are stored in Supabase.
+Run `supabase/schema.sql` first, then `supabase/schema-2-user-data.sql` in the Supabase SQL Editor.
+The browser keeps a fast local copy and saves every change to the cloud in the background; logging in on any device loads it back.
+Accounts created before the cloud update (browser-only) move to the cloud when the user signs in with Google, or uses "Forgot password" once.

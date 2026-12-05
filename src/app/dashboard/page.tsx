@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getCurrentUser, logoutUser } from "@/lib/auth";
+import { hydrateFromServer, getSyncStatus } from "@/lib/cloud-sync";
 import {
   getQuizzesByUser,
   getAttemptsByUser,
@@ -43,6 +44,7 @@ export default function DashboardPage() {
   const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
   const [stats, setStats] = useState<UserStats | null>(null);
   const [dueRevisionCount, setDueRevisionCount] = useState(0);
+  const [syncStatus, setSyncStatus] = useState<string>("unknown");
   const [selectedAttempt, setSelectedAttempt] = useState<QuizAttempt | null>(null);
 
   useEffect(() => {
@@ -51,11 +53,19 @@ export default function DashboardPage() {
       router.push("/login");
       return;
     }
-    setUser(currentUser);
-    setQuizzes(getQuizzesByUser(currentUser.id));
-    setAttempts(getAttemptsByUser(currentUser.id));
-    setStats(calculateUserStats(currentUser.id));
-    setDueRevisionCount(getDueRevisionCards(currentUser.id).length);
+    const load = () => {
+      setUser(currentUser);
+      setQuizzes(getQuizzesByUser(currentUser.id));
+      setAttempts(getAttemptsByUser(currentUser.id));
+      setStats(calculateUserStats(currentUser.id));
+      setDueRevisionCount(getDueRevisionCards(currentUser.id).length);
+    };
+    load();
+    // pull the latest data from the cloud database, then refresh the screen
+    hydrateFromServer().then((changed) => {
+      setSyncStatus(getSyncStatus());
+      if (changed) load();
+    });
   }, [router]);
 
   const handleLogout = () => {
@@ -162,6 +172,18 @@ export default function DashboardPage() {
           </div>
         </div>
       </nav>
+      {syncStatus === "signed-out" && (
+        <div className="bg-amber-500/10 border-b border-amber-500/30 text-amber-200 text-sm px-4 py-2.5 text-center">
+          Cloud backup is off for this session. Please{" "}
+          <button onClick={handleLogout} className="underline font-semibold">log out and log in again</button>{" "}
+          (use Google or &quot;Forgot password&quot; once if you made your account before the cloud update) to save your data online.
+        </div>
+      )}
+      {syncStatus === "error" && (
+        <div className="bg-red-500/10 border-b border-red-500/30 text-red-200 text-sm px-4 py-2.5 text-center">
+          Could not reach the cloud database. Your data is safe in this browser and will sync when the connection works.
+        </div>
+      )}
 
       <main className="max-w-7xl mx-auto px-4 py-8 space-y-8">
         {/* Greeting + Quick Action Row */}

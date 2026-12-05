@@ -50,3 +50,4 @@ export const dbUpsert = <T = any>(table: string, row: object | object[], onConfl
   request("POST", `${table}`, `on_conflict=${onConflict}`, row, { Prefer: "resolution=merge-duplicates,return=representation" });
 
 export const eq = (v: string) => `eq.${encodeURIComponent(v)}`;
+export const dbDelete = <T = any>(table: string, query: string): Promise<T[]> => request("DELETE", table, query);

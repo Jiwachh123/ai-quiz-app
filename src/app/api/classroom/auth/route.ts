@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { emailKey } from "@/lib/email-key";
 import { dbInsert, dbSelect, eq, isSupabaseConfigured } from "@/lib/supabase";
 import {
   checkPassword,
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
-    const email = String(body.email || "").trim().toLowerCase();
+    const email = emailKey(String(body.email || ""));
     const password = String(body.password || "");
     if (!/^\S+@\S+\.\S+$/.test(email)) return fail("Enter a valid email address.");
 

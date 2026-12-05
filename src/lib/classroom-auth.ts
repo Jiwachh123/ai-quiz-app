@@ -11,7 +11,7 @@ export interface ClassroomUser {
 }
 
 const COOKIE = "classroom_session";
-const MAX_AGE = 60 * 60 * 24 * 7;
+const MAX_AGE = 60 * 60 * 24 * 30;
 
 export const hashPassword = (p: string) => bcrypt.hash(p, 10);
 export const checkPassword = (p: string, hash: string) => bcrypt.compare(p, hash);

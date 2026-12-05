@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  isEmailRegistered,
+  canResetPassword,
   getUserNameByEmail,
   resetUserPassword,
 } from "@/lib/auth";
@@ -62,7 +62,7 @@ export default function ForgotPasswordPage() {
     e.preventDefault();
     setError("");
 
-    if (!isEmailRegistered(email)) {
+    if (!(await canResetPassword(email))) {
       setError("No account found with that email address.");
       return;
     }
@@ -123,7 +123,7 @@ export default function ForgotPasswordPage() {
     }
 
     setLoading(true);
-    const result = await resetUserPassword(email, newPassword);
+    const result = await resetUserPassword(email, newPassword, otpToken, otpInput.trim());
     setLoading(false);
 
     if (result.success) {

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { loginOrRegisterGoogleUser } from "@/lib/auth";
+import { loginWithGoogleToken } from "@/lib/auth";
 import { Loader2, AlertCircle } from "lucide-react";
 import Link from "next/link";
 
@@ -18,19 +18,10 @@ function GoogleSuccessContent() {
       return;
     }
 
-    fetch("/api/auth/google/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.email) {
-          loginOrRegisterGoogleUser(data.name || "Student", data.email);
-          router.replace("/dashboard");
-        } else {
-          setError(data.error || "Could not complete Google Sign-In.");
-        }
+    loginWithGoogleToken(token)
+      .then((result) => {
+        if (result.success) router.replace("/dashboard");
+        else setError(result.message);
       })
       .catch(() => setError("Could not complete Google Sign-In."));
   }, [router, searchParams]);

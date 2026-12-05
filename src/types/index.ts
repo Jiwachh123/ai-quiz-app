@@ -4,7 +4,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  password: string; // hashed in real app
+  password?: string; // only present in old browser-only accounts
   role: UserRole;
   createdAt: string;
 }
