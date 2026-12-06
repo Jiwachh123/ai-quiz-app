@@ -44,3 +44,15 @@ export async function getSessionUser(): Promise<ClassroomUser | null> {
     return null;
   }
 }
+
+// Admins are the emails listed in ADMIN_EMAILS (comma separated) in .env.local
+export async function getAdminUser(): Promise<ClassroomUser | null> {
+  const user = await getSessionUser();
+  if (!user) return null;
+  const { emailKey } = await import("@/lib/email-key");
+  const admins = String(process.env.ADMIN_EMAILS || "")
+    .split(",")
+    .map((e) => emailKey(e))
+    .filter(Boolean);
+  return admins.includes(emailKey(user.email)) ? user : null;
+}
