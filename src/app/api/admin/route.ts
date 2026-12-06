@@ -10,6 +10,8 @@ export async function GET(request: Request) {
     if (!admin) return fail("Not allowed", 403);
     const view = new URL(request.url).searchParams.get("view");
 
+    if (view === "me") return NextResponse.json({ admin: true });
+
     if (view === "stats") {
       const users = await dbSelect<any>("classroom_users", "select=role,created_at&limit=10000");
       const quizzes = await dbSelect<any>("classroom_quizzes", "select=id,due_at&limit=10000");

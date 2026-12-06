@@ -44,6 +44,7 @@ export default function DashboardPage() {
   const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
   const [stats, setStats] = useState<UserStats | null>(null);
   const [dueRevisionCount, setDueRevisionCount] = useState(0);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [syncStatus, setSyncStatus] = useState<string>("unknown");
   const [selectedAttempt, setSelectedAttempt] = useState<QuizAttempt | null>(null);
 
@@ -61,6 +62,10 @@ export default function DashboardPage() {
       setDueRevisionCount(getDueRevisionCards(currentUser.id).length);
     };
     load();
+    // show the Admin button only to admins (the server decides)
+    fetch("/api/admin?view=me")
+      .then((r) => setIsAdmin(r.ok))
+      .catch(() => {});
     // pull the latest data from the cloud database, then refresh the screen
     hydrateFromServer().then((changed) => {
       setSyncStatus(getSyncStatus());
@@ -129,6 +134,15 @@ export default function DashboardPage() {
               <PlusCircle className="w-3.5 h-3.5" />
               <span>New Quiz</span>
             </Link>
+            {isAdmin && (
+              <Link
+                href="/admin"
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 transition"
+              >
+                <GraduationCap className="w-3.5 h-3.5" />
+                <span>Admin</span>
+              </Link>
+            )}
             <Link
               href="/classroom"
               className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition"
