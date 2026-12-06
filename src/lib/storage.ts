@@ -53,8 +53,10 @@ export function getQuizById(id: string): Quiz | undefined {
 }
 
 export function getQuizzesByUser(userId: string): Quiz[] {
+  const seen = new Set<string>();
   return getQuizzes()
     .filter((q) => q.createdBy === userId || q.isPublic)
+    .filter((q) => (seen.has(q.id) ? false : (seen.add(q.id), true))) // never show the same quiz twice
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 

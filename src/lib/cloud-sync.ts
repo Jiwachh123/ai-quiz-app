@@ -113,9 +113,10 @@ export function hydrateFromServer(): Promise<boolean> {
         baseline[kind] = new Map(server.map((i) => [i.id, hash(stable(i.data))]));
 
         const local = readLocal(kind);
-        const merged = [...local];
+        let merged = [...local];
         for (const s of server) {
-          const idx = merged.findIndex((l) => itemId(kind, l) === s.id && owner(kind, l) === uid);
+          // quizzes/attempts/cards have globally unique ids; the study plan is matched by owner
+          const idx = merged.findIndex((l) => (kind === "plan" ? owner(kind, l) === uid : itemId(kind, l) === s.id));
           if (idx >= 0) {
             if (stable(merged[idx]) !== stable(s.data)) {
               merged[idx] = s.data; // the cloud copy is the truth
@@ -123,6 +124,20 @@ export function hydrateFromServer(): Promise<boolean> {
             }
           } else {
             merged.push(s.data);
+            anyChange = true;
+          }
+        }
+        // remove duplicate copies of the same item (keep the first one)
+        if (kind !== "plan") {
+          const seen = new Set<string>();
+          const unique = merged.filter((it) => {
+            const id = itemId(kind, it);
+            if (seen.has(id)) return false;
+            seen.add(id);
+            return true;
+          });
+          if (unique.length !== merged.length) {
+            merged = unique;
             anyChange = true;
           }
         }
