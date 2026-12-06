@@ -14,11 +14,12 @@ const api = async (url: string, body?: object) => {
 const fmt = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
 export default function AdminPage() {
-  const [tab, setTab] = useState<"overview" | "users" | "quizzes">("overview");
+  const [tab, setTab] = useState<"overview" | "users" | "quizzes" | "messages">("overview");
   const [allowed, setAllowed] = useState<boolean | null>(null);
   const [stats, setStats] = useState<any>(null);
   const [users, setUsers] = useState<any[]>([]);
   const [quizzes, setQuizzes] = useState<any[]>([]);
+  const [messages, setMessages] = useState<any[]>([]);
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState("");
 
@@ -33,6 +34,8 @@ export default function AdminPage() {
   const loadUsers = useCallback(async (search = "") => setUsers((await api(`/api/admin?view=users&q=${encodeURIComponent(search)}`)).users), []);
   const loadQuizzes = useCallback(async () => setQuizzes((await api("/api/admin?view=quizzes")).quizzes), []);
 
+  const loadMessages = useCallback(async () => setMessages((await api("/api/admin?view=messages")).messages), []);
+
   useEffect(() => {
     loadStats();
   }, [loadStats]);
@@ -40,6 +43,7 @@ export default function AdminPage() {
     if (!allowed) return;
     if (tab === "users") loadUsers(q);
     if (tab === "quizzes") loadQuizzes();
+    if (tab === "messages") loadMessages();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, allowed]);
 
@@ -91,9 +95,9 @@ export default function AdminPage() {
             <span className="font-bold">Admin Panel</span>
           </div>
           <div className="flex gap-1 p-1 bg-slate-950 rounded-xl">
-            {(["overview", "users", "quizzes"] as const).map((t) => (
+            {(["overview", "users", "quizzes", "messages"] as const).map((t) => (
               <button key={t} onClick={() => setTab(t)} className={`px-4 py-1.5 rounded-lg text-sm font-semibold capitalize ${tab === t ? "bg-indigo-600" : "text-slate-400 hover:text-white"}`}>
-                {t === "quizzes" ? "Classroom quizzes" : t}
+                {t === "quizzes" ? "Classroom quizzes" : t === "messages" ? "Messages" : t}
               </button>
             ))}
           </div>
@@ -164,6 +168,27 @@ export default function AdminPage() {
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+
+        {tab === "messages" && (
+          <div className="space-y-3">
+            {messages.length === 0 && <p className="text-slate-500 text-sm">No messages yet.</p>}
+            {messages.map((m) => (
+              <div key={m.id} className={`bg-slate-900 border rounded-2xl p-5 ${m.handled ? "border-slate-800 opacity-70" : "border-indigo-500/40"}`}>
+                <div className="flex flex-wrap justify-between gap-2 mb-2">
+                  <div>
+                    <div className="font-semibold">{m.subject}</div>
+                    <div className="text-xs text-slate-400">{m.name} - <a className="text-indigo-300 hover:underline" href={`mailto:${m.email}?subject=Re: ${encodeURIComponent(m.subject)}`}>{m.email}</a> - {fmt(m.created_at)}</div>
+                  </div>
+                  <div className="flex gap-2 items-start">
+                    <button onClick={() => run({ action: "setMessageHandled", id: m.id, handled: !m.handled }, loadMessages, m.handled ? "Marked as new." : "Marked as done.")} className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs">{m.handled ? "Mark as new" : "Mark as done"}</button>
+                    <button onClick={() => { if (confirm("Delete this message?")) run({ action: "deleteMessage", id: m.id }, loadMessages, "Message deleted."); }} className="px-2.5 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/40 text-red-300 text-xs"><Trash2 className="w-3.5 h-3.5" /></button>
+                  </div>
+                </div>
+                <p className="text-sm text-slate-300 whitespace-pre-wrap">{m.message}</p>
+              </div>
+            ))}
           </div>
         )}
 

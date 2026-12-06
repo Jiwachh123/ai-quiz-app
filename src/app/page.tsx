@@ -163,6 +163,10 @@ export default function HomePage() {
           </p>
         </div>
       </section>
+
+      <footer className="border-t border-slate-800/80 py-6 text-center text-sm text-slate-500">
+        <Link href="/contact" className="hover:text-slate-200 transition">Contact us</Link>
+      </footer>
     </div>
   );
 }
