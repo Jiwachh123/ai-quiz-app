@@ -209,6 +209,10 @@ function LoginContent() {
               Create Account (Verify with OTP)
             </Link>
           </p>
+          <p className="text-xs text-slate-500">
+            Need help?{" "}
+            <Link href="/contact" className="text-slate-300 hover:text-white underline">Contact us</Link>
+          </p>
           <div className="pt-2">
             <Link
               href="/quiz/create"

@@ -34,7 +34,7 @@ import {
   Calendar,
   Layers,
   CheckCircle2,
-  Clock, GraduationCap } from "lucide-react";
+  Clock, GraduationCap, Mail } from "lucide-react";
 import { formatDate } from "@/lib/utils";
 
 export default function DashboardPage() {
@@ -176,6 +176,13 @@ export default function DashboardPage() {
               <Download className="w-3.5 h-3.5" />
               <span>PDF Report</span>
             </button>
+            <Link
+              href="/contact"
+              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1.5 transition"
+            >
+              <Mail className="w-3.5 h-3.5" />
+              <span>Contact</span>
+            </Link>
             <button
               onClick={handleLogout}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 text-xs transition"

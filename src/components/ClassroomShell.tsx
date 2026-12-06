@@ -84,6 +84,7 @@ export default function ClassroomShell({
             <Link href="/dashboard" className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold flex items-center gap-1.5">
               <Home className="w-3.5 h-3.5" /> Main app
             </Link>
+            <Link href="/contact" className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold">Contact</Link>
             <button onClick={logout} className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold flex items-center gap-1.5">
               <LogOut className="w-3.5 h-3.5" /> Log out
             </button>
