@@ -38,11 +38,14 @@ for (const f of FAMILIES) {
 }
 
 const config: Config = {
-  content: [
-    "./src/**/*.{js,ts,jsx,tsx,mdx}",
-    "./frontend/**/*.{js,ts,jsx,tsx,mdx}",
-    "./backend/**/*.{js,ts,jsx,tsx,mdx}",
-  ],
+  // paths are relative to THIS file (frontend/), so they work from any folder
+  content: {
+    relative: true,
+    files: [
+      "./{app,views,components,lib}/**/*.{js,ts,jsx,tsx,mdx}",
+      "../backend/**/*.{js,ts,jsx,tsx,mdx}",
+    ],
+  },
   theme: {
     extend: {
       colors: {

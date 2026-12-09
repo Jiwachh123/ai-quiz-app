@@ -90,28 +90,29 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## Project Structure
 
-The app is one Next.js project, with the code sorted into two main folders:
+Only two code folders at the top: `frontend/` and `backend/`. The root keeps just `package.json`, the README and your `.env.local`.
 
 ```text
 ai-quiz-app/
-├── frontend/                 <- everything that runs in the browser
-│   ├── pages/                  the screens (dashboard, login, quiz-create, classroom/..., admin ...)
+├── frontend/                 <- the Next.js app + everything that runs in the browser
+│   ├── app/                    URL router files Next.js requires (one-line files that point to views/ or backend/routes/)
+│   ├── views/                  the screens (dashboard, login, quiz-create, classroom/..., admin ...)
 │   ├── components/             reusable UI pieces (theme toggle, quiz report, celebration ...)
 │   ├── lib/                    browser logic (auth client, cloud sync, storage, PDF reports, sounds)
 │   ├── styles/globals.css      global styles and light/dark theme
-│   └── types/                  shared data types
+│   ├── types/                  shared data types
+│   └── next.config.ts, tailwind.config.ts, postcss.config.mjs, tsconfig.json
 ├── backend/                  <- everything that runs on the server
 │   ├── routes/                 API handlers (accounts, quizzes, classroom, AI, admin, contact ...)
 │   ├── lib/                    server logic (Supabase, sessions, adaptive engine, AI generators)
 │   └── database/               SQL files to run once in Supabase
-├── src/app/                  <- tiny router files that Next.js requires; each one just points to
-│                                a page in frontend/pages or a handler in backend/routes
-├── tailwind.config.ts, tsconfig.json, next.config.ts, package.json
+├── package.json, .env.local, README.md
 ```
 
-Rules: `frontend/` never imports from `backend/`. `backend/` only imports data types from `frontend/types`.
-To add a page: create it in `frontend/pages/`, then add a one-line file in `src/app/<route>/page.tsx`.
-To add an API: create the handler in `backend/routes/`, then add `src/app/api/<route>/route.ts` that re-exports it.
+Rules: `frontend/` never imports from `backend/` (except the one-line API files in `frontend/app/api/`). `backend/` only imports data types from `frontend/types`.
+To add a page: create it in `frontend/views/`, then add a one-line file in `frontend/app/<route>/page.tsx`.
+To add an API: create the handler in `backend/routes/`, then add `frontend/app/api/<route>/route.ts` that re-exports it.
+Run with `npm run dev` (it starts the app in `frontend/`). Keep `.env.local` in the project root.
 
 ## Current Project Status
 
