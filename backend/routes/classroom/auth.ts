@@ -12,9 +12,11 @@ import {
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 export async function GET() {
-  if (!isSupabaseConfigured()) return fail("Classroom database is not configured yet (see README).", 503);
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json({ user: null, configured: false });
+  }
   const user = await getSessionUser();
-  return NextResponse.json({ user });
+  return NextResponse.json({ user, configured: true });
 }
 
 export async function POST(request: Request) {

@@ -116,11 +116,11 @@ function LoginContent() {
         </a>
 
         <div className="relative flex items-center justify-center mb-5">
-          <div className="border-t border-slate-800 w-full" />
-          <span className="bg-slate-900 px-3 text-xs text-slate-500 uppercase">
+          <div className="border-t border-slate-800 flex-1" />
+          <span className="bg-slate-900 px-3 text-xs text-slate-500 uppercase whitespace-nowrap shrink-0">
             or with email
           </span>
-          <div className="border-t border-slate-800 w-full" />
+          <div className="border-t border-slate-800 flex-1" />
         </div>
 
         <form autoComplete="off" onSubmit={handleSubmit} className="space-y-5">

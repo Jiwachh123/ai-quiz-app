@@ -186,6 +186,9 @@ function CreateQuizContent() {
   };
 
   // Lets the user paste a screenshot (Ctrl+V) while the syllabus mode is open
+  const handleImagesRef = useRef(handleImages);
+  handleImagesRef.current = handleImages;
+
   useEffect(() => {
     if (examMode !== "syllabus" || currentQuestion) return;
 
@@ -195,11 +198,11 @@ function CreateQuizContent() {
       );
       if (files.length === 0) return;
       e.preventDefault();
-      handleImages(files);
+      handleImagesRef.current(files);
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  });
+  }, [examMode, currentQuestion]);
 
   const fetchAiFeedbackForAttempt = async (
     attempt: QuizAttempt,

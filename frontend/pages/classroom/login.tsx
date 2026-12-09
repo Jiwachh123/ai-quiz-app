@@ -23,7 +23,13 @@ function ClassroomLogin() {
     else if (g === "google_not_configured") setError("Google Sign-In is not set up (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET missing in .env.local).");
     fetch("/api/classroom/auth")
       .then((r) => r.json())
-      .then((d) => d.user && router.replace(`/classroom/${d.user.role}`))
+      .then((d) => {
+        if (d.configured === false) {
+          setError("Classroom database is not configured yet. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to .env.local.");
+          return;
+        }
+        if (d.user) router.replace(`/classroom/${d.user.role}`);
+      })
       .catch(() => {});
   }, [router, searchParams]);
 

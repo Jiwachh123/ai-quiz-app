@@ -204,7 +204,7 @@ export default function AdminPage() {
                     <td className="px-3">{z.submitted}/{z.students}</td>
                     <td className="px-3">
                       <div className="flex gap-2">
-                        <button onClick={() => { const v = prompt("New deadline (format: 2026-12-31 18:00):", ""); if (v) run({ action: "setDeadline", id: z.id, dueAt: new Date(v.replace(" ", "T")).toISOString() }, loadQuizzes, "Deadline updated."); }} className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs flex items-center gap-1"><CalendarClock className="w-3.5 h-3.5" /> Deadline</button>
+                        <button onClick={() => { const v = prompt("New deadline (format: 2026-12-31 18:00):", ""); if (!v) return; const d = new Date(v.trim().replace(" ", "T")); if (isNaN(d.getTime())) { setMsg("Invalid date format. Use YYYY-MM-DD HH:MM."); return; } run({ action: "setDeadline", id: z.id, dueAt: d.toISOString() }, loadQuizzes, "Deadline updated."); }} className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs flex items-center gap-1"><CalendarClock className="w-3.5 h-3.5" /> Deadline</button>
                         <button onClick={() => { if (confirm(`Delete "${z.title}" and all submissions?`)) run({ action: "deleteQuiz", id: z.id }, loadQuizzes, "Quiz deleted."); }} className="px-2.5 py-1.5 rounded-lg bg-red-600/20 hover:bg-red-600/40 text-red-300 text-xs flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> Delete</button>
                       </div>
                     </td>

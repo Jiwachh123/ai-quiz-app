@@ -118,39 +118,45 @@ function parseQuestions(
   count: number
 ): AdaptiveQuestion[] {
   const parsed = extractJsonObject(text);
-  const questions = Array.isArray(parsed) ? parsed : parsed.questions;
+  const rawQuestions = Array.isArray(parsed) ? parsed : parsed?.questions;
 
-  if (!Array.isArray(questions) || questions.length === 0) {
+  if (!Array.isArray(rawQuestions) || rawQuestions.length === 0) {
     throw new Error("AI returned an invalid question list.");
   }
 
-  return questions.slice(0, count).map((q: any) => {
-    const ansIdx =
+  const valid = rawQuestions.filter(
+    (q: any) =>
+      q &&
+      typeof q.question === "string" &&
+      q.question.trim().length > 0 &&
+      Array.isArray(q.options) &&
+      q.options.length >= 4 &&
+      q.options.slice(0, 4).every((opt: any) => typeof opt === "string" && opt.trim().length > 0) &&
       Number.isInteger(Number(q.correctAnswer)) &&
       Number(q.correctAnswer) >= 0 &&
       Number(q.correctAnswer) <= 3
-        ? Number(q.correctAnswer)
-        : 0;
+  );
 
-    return {
-      id: uuidv4(),
-      question: String(q.question),
-      options: Array.isArray(q.options)
-        ? q.options.slice(0, 4).map(String)
-        : ["Option A", "Option B", "Option C", "Option D"],
-      correctAnswer: ansIdx,
-      explanation: String(
-        q.explanation || "Correct based on standard principles."
-      ),
-      difficulty,
-      topic,
-      subtopic: q.subtopic ? String(q.subtopic) : topic,
-      verification: {
-        isVerified: false,
-        confidence: 0,
-      },
-    };
-  });
+  if (valid.length === 0) {
+    throw new Error("AI returned invalid question data.");
+  }
+
+  return valid.slice(0, count).map((q: any) => ({
+    id: uuidv4(),
+    question: q.question.trim(),
+    options: q.options.slice(0, 4).map((opt: string) => opt.trim()),
+    correctAnswer: Number(q.correctAnswer),
+    explanation: String(
+      q.explanation || "Correct based on standard principles."
+    ),
+    difficulty,
+    topic,
+    subtopic: q.subtopic ? String(q.subtopic) : topic,
+    verification: {
+      isVerified: false,
+      confidence: 0,
+    },
+  }));
 }
 
 export async function callLLMJson(prompt: string, temperature = 0.4): Promise<string> {
@@ -192,6 +198,8 @@ export async function callLLMJson(prompt: string, temperature = 0.4): Promise<st
           const data = await res.json();
           const content = data.choices?.[0]?.message?.content;
           if (content) return content;
+        } else {
+          console.warn(`Groq (${gModel}) HTTP error: ${res.status}`);
         }
       } catch (e) {
         console.warn(`Groq (${gModel}) failed:`, e);
@@ -199,10 +207,16 @@ export async function callLLMJson(prompt: string, temperature = 0.4): Promise<st
     }
   }
 
-  // 2. Second (Backup): Google Gemini (`gemini-3.8-flash` with retry on 503)
+  // 2. Second (Backup): Google Gemini (`gemini-3.8-flash` with retry on transient errors)
   if (geminiApiKey) {
     const genAI = new GoogleGenerativeAI(geminiApiKey);
-    const model = genAI.getGenerativeModel({ model: "gemini-3.8-flash" });
+    const model = genAI.getGenerativeModel(
+      {
+        model: "gemini-3.8-flash",
+        generationConfig: { responseMimeType: "application/json" },
+      },
+      { timeout: 15000 }
+    );
 
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
@@ -210,7 +224,10 @@ export async function callLLMJson(prompt: string, temperature = 0.4): Promise<st
         const text = result.response.text();
         if (text) return text;
       } catch (e: any) {
-        console.warn(`Gemini attempt ${attempt}/3 failed:`, e?.status || e);
+        const status = Number(e?.status);
+        console.warn(`Gemini attempt ${attempt}/3 failed:`, status || e);
+        const isTransient = !status || status === 429 || status >= 500;
+        if (!isTransient) break;
         if (attempt < 3) {
           await sleep(attempt * 1500);
         }
@@ -248,6 +265,8 @@ export async function callLLMJson(prompt: string, temperature = 0.4): Promise<st
           const data = await res.json();
           const content = data.choices?.[0]?.message?.content;
           if (content) return content;
+        } else {
+          console.warn(`OpenRouter (${orModel}) HTTP error: ${res.status}`);
         }
       } catch (e) {
         console.warn(`OpenRouter (${orModel}) call failed:`, e);

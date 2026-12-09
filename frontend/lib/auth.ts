@@ -60,7 +60,7 @@ async function callAccount(payload: object): Promise<{ ok: boolean; error?: stri
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) return { ok: false, error: data.error || "Request failed" };
     return { ok: true, user: data.user as User, ...data };
   } catch {
@@ -147,5 +147,10 @@ export async function loginWithGoogleToken(
 ): Promise<{ success: boolean; message: string; user?: User; classroomRole?: "teacher" | "student" }> {
   const r = await callAccount({ action: "google", token });
   if (!r.ok || !r.user) return { success: false, message: r.error || "Could not complete Google Sign-In." };
-  return { success: true, message: "OK", user: await finishLogin(r.user), classroomRole: (r as any).classroomRole };
+  return {
+    success: true,
+    message: "OK",
+    user: await finishLogin(r.user),
+    classroomRole: (r.user as User & { classroomRole?: "teacher" | "student" }).classroomRole,
+  };
 }

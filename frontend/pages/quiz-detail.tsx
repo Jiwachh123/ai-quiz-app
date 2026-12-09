@@ -62,7 +62,7 @@ export default function TakeQuizPage() {
     setUser(currentUser);
 
     const found = getQuizById(quizId);
-    if (!found) {
+    if (!found || !Array.isArray(found.questions) || found.questions.length === 0) {
       router.push("/dashboard");
       return;
     }

@@ -10,12 +10,19 @@ function createPrompt(
   topic: string,
   count: number,
   difficulty: Difficulty,
-  sourceText = ""
+  sourceText = "",
+  previousQuestions: string[] = []
 ) {
   const source = sourceText
     ? `\nBase the questions ONLY on this study material:\n"""\n${sourceText}\n"""\n`
     : "";
-  return `Generate exactly ${count} educational multiple-choice questions about "${topic}".${source}
+  const avoid =
+    previousQuestions.length > 0
+      ? `\nAlready asked (do NOT repeat or reword these):\n${previousQuestions
+          .map((q) => `- ${q.slice(0, 100)}`)
+          .join("\n")}\n`
+      : "";
+  return `Generate exactly ${count} educational multiple-choice questions about "${topic}".${source}${avoid}
 
 Difficulty: ${difficulty}.
 
@@ -28,47 +35,61 @@ Rules:
 - Do not include markdown or text outside the JSON.`;
 }
 
+function extractJson(text: string): any {
+  const cleaned = text
+    .replace(/```json/gi, "")
+    .replace(/```/g, "")
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error("AI returned malformed JSON");
+  }
+}
+
 function parseQuestions(
   text: string,
   count: number,
   topic: string,
   difficulty: Difficulty
 ) {
-  const cleaned = text
-    .replace(/```json/gi, "")
-    .replace(/```/g, "")
-    .trim();
-
-  const parsed = JSON.parse(cleaned);
-  const questions = Array.isArray(parsed)
+  const parsed = extractJson(text);
+  const rawQuestions = Array.isArray(parsed)
     ? parsed
-    : parsed.questions;
+    : parsed?.questions;
 
-  if (!Array.isArray(questions) || questions.length !== count) {
-    throw new Error("AI returned an incorrect question count");
-  }
-
-  if (
-    questions.some(
-      (q: any) =>
-        typeof q.question !== "string" ||
-        !Array.isArray(q.options) ||
-        q.options.length !== 4 ||
-        q.options.some((option: any) => typeof option !== "string") ||
-        !Number.isInteger(q.correctAnswer) ||
-        q.correctAnswer < 0 ||
-        q.correctAnswer > 3
-    )
-  ) {
+  if (!Array.isArray(rawQuestions)) {
     throw new Error("AI returned invalid question data");
   }
 
-  return questions.map((q: any) => ({
+  const valid = rawQuestions.filter(
+    (q: any) =>
+      q &&
+      typeof q.question === "string" &&
+      q.question.trim().length > 0 &&
+      Array.isArray(q.options) &&
+      q.options.length >= 4 &&
+      q.options.slice(0, 4).every((option: any) => typeof option === "string" && option.trim().length > 0) &&
+      Number.isInteger(Number(q.correctAnswer)) &&
+      Number(q.correctAnswer) >= 0 &&
+      Number(q.correctAnswer) <= 3
+  );
+
+  if (valid.length < count) {
+    throw new Error("AI returned an incorrect question count");
+  }
+
+  return valid.slice(0, count).map((q: any) => ({
     id: uuidv4(),
-    question: q.question,
-    options: q.options,
-    correctAnswer: q.correctAnswer,
-    explanation: q.explanation || "",
+    question: q.question.trim(),
+    options: q.options.slice(0, 4).map((option: string) => option.trim()),
+    correctAnswer: Number(q.correctAnswer),
+    explanation: String(q.explanation || ""),
     difficulty,
     topic,
   }));
@@ -178,7 +199,7 @@ async function generateWithOpenRouter(
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${key}`,
-        "HTTP-Referer": "http://localhost:3002",
+        "HTTP-Referer": "http://localhost:3000",
         "X-Title": "AI Quiz Master",
       },
       body: JSON.stringify({
@@ -230,7 +251,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const allQuestions = [];
+    const allQuestions: any[] = [];
+    const seenNormalized = new Set<string>();
+    const normalize = (q: string) => q.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
     const batchSize = 5;
 
     for (let i = 0; i < count; i += batchSize) {
@@ -240,7 +263,8 @@ export async function POST(request: Request) {
         topic,
         currentCount,
         difficulty,
-        sourceText
+        sourceText,
+        allQuestions.map((q) => q.question)
       );
 
       const providers = [
@@ -296,7 +320,13 @@ export async function POST(request: Request) {
         throw new Error("All AI providers failed for a batch");
       }
 
-      allQuestions.push(...batchQuestions);
+      const deduped = batchQuestions.filter((q) => {
+        const key = normalize(q.question);
+        if (seenNormalized.has(key)) return false;
+        seenNormalized.add(key);
+        return true;
+      });
+      allQuestions.push(...(deduped.length > 0 ? deduped : batchQuestions));
     }
 
     return NextResponse.json({
