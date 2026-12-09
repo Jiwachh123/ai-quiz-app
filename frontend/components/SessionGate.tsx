@@ -15,7 +15,7 @@ export default function SessionGate({ children }: { children: React.ReactNode })
     fetch("/api/classroom/auth", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (!data || data.configured === false) return; // server unreachable or not configured: leave things as they are
+        if (!data) return; // server unreachable or not configured: leave things as they are
         const local = getCurrentUser();
         if (!data.user) {
           if (local) setCurrentUser(null);

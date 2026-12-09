@@ -1,5 +1,5 @@
 import { encryptSession } from "@backend/lib/adaptive-session";
-import { generateAdaptiveQuestions } from "@backend/lib/adaptive-generator";
+import { generateAdaptiveQuestions, understandTopic } from "@backend/lib/adaptive-generator";
 import { Difficulty, ExamMode } from "@frontend/types";
 import { NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
@@ -32,12 +32,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid difficulty" }, { status: 400 });
     }
 
+    // Work out once what the student wants to practise, and keep it for the whole quiz
+    const blueprint = syllabusText ? null : await understandTopic(topic);
+
     const questions = await generateAdaptiveQuestions(
       topic,
       difficulty,
       Math.min(3, totalQuestions),
       examMode,
-      syllabusText
+      syllabusText,
+      [],
+      blueprint
     );
 
     const firstQuestion = questions[0];
@@ -47,6 +52,7 @@ export async function POST(request: Request) {
       topic,
       examMode,
       syllabusText: syllabusText ? syllabusText.slice(0, 3500) : undefined,
+      blueprint,
       difficulty,
       totalQuestions,
       questions,

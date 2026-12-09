@@ -3,10 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "next lint"
+    "dev": "next dev frontend",
+    "build": "next build frontend",
+    "start": "next start frontend"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.0",

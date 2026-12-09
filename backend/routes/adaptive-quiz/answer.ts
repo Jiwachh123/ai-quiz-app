@@ -1,4 +1,4 @@
-import { generateAdaptiveQuestions, AdaptiveQuestion } from "@backend/lib/adaptive-generator";
+import { generateAdaptiveQuestions, AdaptiveQuestion, TopicBlueprint } from "@backend/lib/adaptive-generator";
 import { evaluateAdaptiveStep, AnswerSignal } from "@backend/lib/adaptive-engine";
 import {
   Difficulty,
@@ -14,6 +14,7 @@ interface QuizSession {
   topic: string;
   examMode?: ExamMode;
   syllabusText?: string;
+  blueprint?: TopicBlueprint | null;
   difficulty: Difficulty;
   totalQuestions: number;
   questions: AdaptiveQuestion[];
@@ -172,7 +173,8 @@ export async function POST(request: Request) {
         batchSize,
         session.examMode || "custom",
         session.syllabusText,
-        session.questions.map((q) => q.question) // so they are not asked again
+        session.questions.map((q) => q.question), // so they are not asked again
+        session.blueprint // what the student wants to practise (decided once at the start)
       );
 
       session.questions.push(...newQuestions);
