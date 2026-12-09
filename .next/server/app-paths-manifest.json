@@ -1,0 +1,15 @@
+{
+  "/api/admin/route": "app/api/admin/route.js",
+  "/api/classroom/auth/route": "app/api/classroom/auth/route.js",
+  "/api/sync/route": "app/api/sync/route.js",
+  "/api/auth/google/route": "app/api/auth/google/route.js",
+  "/api/auth/google/callback/route": "app/api/auth/google/callback/route.js",
+  "/api/account/route": "app/api/account/route.js",
+  "/api/classroom/quizzes/route": "app/api/classroom/quizzes/route.js",
+  "/dashboard/page": "app/dashboard/page.js",
+  "/login/page": "app/login/page.js",
+  "/classroom/page": "app/classroom/page.js",
+  "/classroom/student/[id]/page": "app/classroom/student/[id]/page.js",
+  "/classroom/student/page": "app/classroom/student/page.js",
+  "/auth/google-success/page": "app/auth/google-success/page.js"
+}
