@@ -46,6 +46,14 @@ export async function GET(request: Request) {
       return NextResponse.json({ users });
     }
 
+    if (view === "unread") {
+      const unread = await dbSelect<any>(
+        "contact_messages",
+        "handled=eq.false&select=id,name,email,subject,message,created_at&order=created_at.desc&limit=100"
+      );
+      return NextResponse.json({ count: unread.length, messages: unread.slice(0, 6) });
+    }
+
     if (view === "messages") {
       const messages = await dbSelect<any>(
         "contact_messages",
@@ -100,6 +108,11 @@ export async function POST(request: Request) {
     if (body.action === "deleteUser") {
       if (body.id === admin.id) return fail("You cannot delete your own admin account.");
       await dbDelete("classroom_users", `id=${eq(String(body.id))}`); // their data is removed too (cascade)
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body.action === "markAllHandled") {
+      await dbUpdate("contact_messages", "handled=eq.false", { handled: true });
       return NextResponse.json({ ok: true });
     }
 

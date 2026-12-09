@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import AdminBell, { MESSAGES_CHANGED } from "@frontend/components/AdminBell";
 import { Brain, Users, GraduationCap, School, Activity, ClipboardList, Trash2, Search, Loader2, ShieldAlert, CalendarClock } from "lucide-react";
 
 const api = async (url: string, body?: object) => {
@@ -37,6 +38,17 @@ export default function AdminPage() {
   const loadMessages = useCallback(async () => setMessages((await api("/api/admin?view=messages")).messages), []);
 
   useEffect(() => {
+    // the bell links here with ?tab=messages
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "messages" || t === "users" || t === "quizzes") setTab(t);
+    // keep the Messages tab in step when the bell marks messages as read
+    const refresh = () => { loadMessages().catch(() => {}); };
+    window.addEventListener(MESSAGES_CHANGED, refresh);
+    return () => window.removeEventListener(MESSAGES_CHANGED, refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     loadStats();
   }, [loadStats]);
   useEffect(() => {
@@ -53,6 +65,7 @@ export default function AdminPage() {
       await api("/api/admin", body);
       await reload();
       setMsg(done);
+      window.dispatchEvent(new Event(MESSAGES_CHANGED));
     } catch (e: any) {
       setMsg(e.message);
     }
@@ -101,7 +114,10 @@ export default function AdminPage() {
               </button>
             ))}
           </div>
-          <Link href="/dashboard" className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold">Main app</Link>
+          <div className="flex items-center gap-2">
+            <AdminBell />
+            <Link href="/dashboard" className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold">Main app</Link>
+          </div>
         </div>
       </nav>
 

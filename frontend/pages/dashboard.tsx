@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getCurrentUser, logoutUser } from "@frontend/lib/auth";
+import AdminBell from "@frontend/components/AdminBell";
 import { hydrateFromServer, getSyncStatus } from "@frontend/lib/cloud-sync";
 import {
   getQuizzesByUser,
@@ -134,6 +135,7 @@ export default function DashboardPage() {
               <PlusCircle className="w-3.5 h-3.5" />
               <span>New Quiz</span>
             </Link>
+            {isAdmin && <AdminBell />}
             {isAdmin && (
               <Link
                 href="/admin"
