@@ -1,105 +1,53 @@
-# AI Quiz Master
+# Adaptive AI Quiz Application
 
-An AI-powered online quiz application built with **Next.js 15, TypeScript, Tailwind CSS, and Google Gemini**. Generate quizzes, test your knowledge, receive instant explanations, and track your learning progress.
+An AI-powered adaptive quiz platform built with **Next.js 15, TypeScript and Tailwind CSS**, with a Supabase cloud database. Anyone can generate and practise quizzes on any topic; teachers can also run timed, ranked quizzes for a class.
 
 ## Features
 
-- **User Authentication:** Separate Student and Teacher roles.
-- **AI Quiz Generation:** Generate questions using Google Gemini.
-- **Image to Quiz:** Upload or paste a screenshot or photo (or paste text) of a topic or syllabus and generate a quiz from it.
-- **Adaptive Difficulty:** Difficulty indicators for quiz questions.
-- **Student Dashboard:** View performance and learning analytics.
-- **Teacher Dashboard:** Create and manage quizzes.
-- **Instant Feedback:** Get answers and explanations immediately.
-- **Progress Tracking:** Monitor performance and identify weak topics.
-- **Modern UI:** Clean, responsive user interface.
+**Quizzes**
+- **Adaptive quizzes:** type any topic (or paste a syllabus). Difficulty rises and falls with your answers, in batches, up to 50 questions.
+- **Topic understanding:** for exam-style topics (e.g. "TCS aptitude 2025") the AI first works out the exam's sections and question style, then writes practice questions, not questions about the exam itself.
+- **Quiz from image or text:** upload or paste a screenshot, photo or text of notes or a paper and turn it into a quiz.
+- **Verify button:** if you think an answer is wrong, a *different* AI than the one that wrote the question re-checks it.
+- **Skip and timer, sounds and animations** for correct answers.
+- **Reattempt, revision cards and a study plan** built from your weak topics.
+- **Analysis and PDF reports** for every attempt.
+
+**Classroom (teachers and students)**
+- Teachers generate a quiz, set a deadline and share a 6-letter join code.
+- Students join with the code and can attempt only until the deadline.
+- After the deadline every submission is checked and ranked (score first, then time; ties share a rank). The teacher gets a ranked class report (screen + PDF) and each student keeps the quiz, answers and rank permanently.
+- Teachers can export the question paper as a PDF.
+
+**Accounts and platform**
+- Email + OTP sign-up, Google sign-in, forgot-password. Accounts and all user data live in Supabase, so they follow you to any device.
+- Session login: closing the browser signs you out, and forms do not auto-fill old credentials.
+- Light and dark theme.
+- **Admin panel** (`/admin`): users, quizzes, deadlines, and a contact-message inbox with an unread-count bell.
+- **Contact page** for feedback and questions.
 
 ## Tech Stack
 
 | Category | Technology |
 |---|---|
-| Frontend | Next.js 15, React, TypeScript |
-| Styling | Tailwind CSS |
-| AI Integration | Google Gemini API |
-| Authentication | LocalStorage (demo), bcryptjs |
-| Icons | Lucide React |
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js installed
-- npm installed
-- Google Gemini API key
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/Jiwachh123/ai-quiz-app.git
-cd ai-quiz-app
-```
-
-### 2. Install dependencies
-
-```bash
-npm install
-```
-
-### 3. Configure the Gemini API key
-
-Create a `.env.local` file in the project root.
-
-Add your Gemini API key:
-
-```env
-NEXT_PUBLIC_GEMINI_API_KEY=your_gemini_api_key
-```
-
-Get your API key from [Google AI Studio](https://aistudio.google.com/apikey).
-
-**Security note:** The `NEXT_PUBLIC_` prefix exposes the key to the browser. This configuration should only be used for experimentation. Before deploying publicly, move Gemini API calls to server-side code and use a server-only environment variable such as `GEMINI_API_KEY`.
-
-**Image to Quiz** reads images on the server. Add a server-only key (Groq is tried first if set, with Gemini as the backup):
-
-```env
-GEMINI_API_KEY=your_gemini_api_key
-GROQ_API_KEY=your_groq_api_key
-```
-
-For deployment, also set `QUIZ_SESSION_SECRET` (at least 32 random characters). Without it, quizzes will not start in production. Generate one with:
-
-```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
-
-### 4. Start the development server
-
-```bash
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-## How to Use
-
-1. Register as a Student or Teacher.
-2. Teachers can create quizzes using AI from the Teacher Dashboard.
-3. Students can browse available quizzes or generate their own.
-4. Take quizzes and receive instant feedback and scores.
-5. Track performance and identify weak topics through the dashboard.
+| App | Next.js 15 (App Router), React 19, TypeScript |
+| Styling | Tailwind CSS 3.4, Lucide icons |
+| Database | Supabase (Postgres, accessed from the server) |
+| AI | Groq (gpt-oss), Google Gemini, OpenRouter (Llama), used as backups for each other |
+| Auth | Email OTP, Google OAuth, encrypted session cookie (AES-256-GCM), bcryptjs |
 
 ## Project Structure
 
-Only two code folders at the top: `frontend/` and `backend/`. The root keeps just `package.json`, the README and your `.env.local`.
+Only two code folders: `frontend/` and `backend/`. The root keeps `package.json`, this README and your `.env.local`.
 
 ```text
 ai-quiz-app/
 ├── frontend/                 <- the Next.js app + everything that runs in the browser
-│   ├── app/                    URL router files Next.js requires (one-line files that point to views/ or backend/routes/)
-│   ├── views/                  the screens (dashboard, login, quiz-create, classroom/..., admin ...)
-│   ├── components/             reusable UI pieces (theme toggle, quiz report, celebration ...)
+│   ├── app/                    URL router files Next.js requires (one-line files pointing to views/ or backend/routes/)
+│   ├── views/                  the screens (home, login, dashboard, quiz-create, classroom/..., admin ...)
+│   ├── components/             reusable UI (theme toggle, admin bell, quiz report, celebration ...)
 │   ├── lib/                    browser logic (auth client, cloud sync, storage, PDF reports, sounds)
-│   ├── styles/globals.css      global styles and light/dark theme
+│   ├── styles/globals.css      global styles and the light/dark theme
 │   ├── types/                  shared data types
 │   └── next.config.ts, tailwind.config.ts, postcss.config.mjs, tsconfig.json
 ├── backend/                  <- everything that runs on the server
@@ -110,25 +58,77 @@ ai-quiz-app/
 ```
 
 Rules: `frontend/` never imports from `backend/` (except the one-line API files in `frontend/app/api/`). `backend/` only imports data types from `frontend/types`.
-To add a page: create it in `frontend/views/`, then add a one-line file in `frontend/app/<route>/page.tsx`.
-To add an API: create the handler in `backend/routes/`, then add `frontend/app/api/<route>/route.ts` that re-exports it.
-Run with `npm run dev` (it starts the app in `frontend/`). Keep `.env.local` in the project root.
 
-## Current Project Status
+- **Add a page:** create it in `frontend/views/`, then add a one-line `frontend/app/<route>/page.tsx` that re-exports it.
+- **Add an API:** create the handler in `backend/routes/`, then add `frontend/app/api/<route>/route.ts` that re-exports it.
 
-This project is a working frontend MVP.
+## Getting Started
 
-- User and quiz data are stored in browser LocalStorage.
-- Authentication is implemented for demonstration purposes.
-- Adaptive difficulty indicators are available and can be extended with dynamic question generation.
+### Prerequisites
+
+- Node.js and npm
+- A free [Supabase](https://supabase.com) project
+- At least one AI key: [Groq](https://console.groq.com) and/or [Google Gemini](https://aistudio.google.com/apikey) (both recommended)
+
+### 1. Clone and install
+
+```bash
+git clone https://github.com/Jiwachh123/ai-quiz-app.git
+cd ai-quiz-app
+npm install
+```
+
+### 2. Set up the database
+
+1. Supabase > SQL Editor > New query.
+2. Run these files from `backend/database/` one at a time, in this order: `schema.sql`, `schema-3-contact.sql`, `schema-2-user-data.sql`.
+3. Supabase > Project Settings > API: copy the Project URL and the secret / `service_role` key.
+
+### 3. Add your keys
+
+Copy `.env.local.example` to `.env.local` in the project root and fill it in (see the file for every setting). The main ones:
+
+```env
+SUPABASE_URL=...
+SUPABASE_SERVICE_ROLE_KEY=...
+QUIZ_SESSION_SECRET=...        # random text, 32+ characters
+GROQ_API_KEY=...
+GEMINI_API_KEY=...
+ADMIN_EMAILS=you@gmail.com     # who can open /admin
+```
+
+Generate a session secret with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Never commit `.env.local`. All keys are server-only.
+
+### 4. Run
+
+```bash
+npm run dev -- -p 3000
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+## How It Works
+
+- **Question writing:** Groq first, then Gemini, then OpenRouter if one fails. **Verify** tries Gemini first, so you get a second opinion from a different model.
+- **Sync:** the browser keeps a fast local copy; every change is saved to Supabase in the background and loaded back on login from any device.
+- **Admin:** only emails listed in `ADMIN_EMAILS` can open `/admin`. Admins can manage roles, delete users or quizzes and change deadlines, but cannot reset anyone's password.
+
+## Notes and Limits
+
+- AI answers can occasionally be wrong. Use **Verify**, and for real exam papers paste the actual questions into *Quiz from Image / Text*; the AI cannot fetch real previous-year papers.
+- Light-mode colours are generated from the dark theme, so a few spots may look slightly off.
 
 ## Future Improvements
 
-- Integrate a real database using Supabase or PostgreSQL.
-- Implement secure server-side authentication.
-- Add dynamic adaptive question generation.
-- Introduce multiplayer and live quizzes.
-- Export quiz results as PDF reports.
+- Live and multiplayer quizzes.
+- More question types (multi-select, numeric, short answer).
+- Deploy a public version.
 
 ## Author
 
@@ -138,25 +138,4 @@ GitHub: [@Jiwachh123](https://github.com/Jiwachh123)
 
 ---
 
-Built with ❤️ for educational purposes.
-## Classroom (teachers and students)
-
-Teachers create AI-generated quizzes with a deadline and a 6-letter join code. Students join with the code and
-can attempt the quiz only until the deadline. After the deadline every submission is ranked, the teacher gets a
-ranked class report (screen + PDF) and each student keeps the quiz, answers and rank permanently.
-
-Setup:
-1. Create a free project at https://supabase.com.
-2. Supabase > SQL Editor > New query > paste the whole file `backend/database/schema.sql` > Run.
-3. Supabase > Project Settings > API: copy the Project URL and the `service_role` key.
-4. Add to `.env.local`: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `QUIZ_SESSION_SECRET` (see `.env.local.example`).
-5. Restart `npm run dev` and open `/classroom`.
-
-The service role key is server-only. Never commit `.env.local`.
-
-## Cloud database for every user
-
-All accounts (email/OTP, Google, classroom) and all user data (quizzes, attempts, revision cards, study plan) are stored in Supabase.
-Run `backend/database/schema.sql` first, then `backend/database/schema-3-contact.sql` after it, then `backend/database/schema-2-user-data.sql` in the Supabase SQL Editor.
-The browser keeps a fast local copy and saves every change to the cloud in the background; logging in on any device loads it back.
-Accounts created before the cloud update (browser-only) move to the cloud when the user signs in with Google, or uses "Forgot password" once.
+Built for educational purposes.
