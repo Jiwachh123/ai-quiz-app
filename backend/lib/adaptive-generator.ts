@@ -276,140 +276,103 @@ function parseQuestions(
   });
 }
 
-export async function callLLMJson(prompt: string, temperature = 0.4): Promise<string> {
-  const groqApiKey =
-    process.env.GROQ_API_KEY || process.env.NEXT_PUBLIC_GROQ_API_KEY || "";
-  const geminiApiKey =
-    process.env.GEMINI_API_KEY || process.env.NEXT_PUBLIC_GEMINI_API_KEY || "";
-  const openRouterApiKey =
-    process.env.OPENROUTER_API_KEY ||
-    process.env.NEXT_PUBLIC_OPENROUTER_API_KEY ||
-    "";
+export type LLMProvider = "groq" | "gemini" | "openrouter";
 
-  // 0. Best quality (optional): Claude via the Anthropic API, used first when ANTHROPIC_API_KEY is set
-  const anthropicKey = process.env.ANTHROPIC_API_KEY || "";
-  if (anthropicKey) {
+const env = (...names: string[]) => names.map((n) => process.env[n]).find(Boolean) || "";
+
+// Each helper returns the AI's text, or null when that provider is not set up or failed.
+async function tryGroq(prompt: string, temperature: number): Promise<string | null> {
+  const key = env("GROQ_API_KEY", "NEXT_PUBLIC_GROQ_API_KEY");
+  if (!key) return null;
+  for (const model of ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]) {
     try {
-      const res = await fetch("https://api.anthropic.com/v1/messages", {
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": anthropicKey,
-          "anthropic-version": "2023-06-01",
-        },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
         body: JSON.stringify({
-          model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
-          max_tokens: 4096,
-          temperature,
+          model,
           messages: [{ role: "user", content: prompt }],
+          temperature,
+          response_format: { type: "json_object" },
         }),
-        signal: AbortSignal.timeout(40000),
+        signal: AbortSignal.timeout(14000),
       });
       if (res.ok) {
         const data = await res.json();
-        const content = data.content?.find((b: any) => b.type === "text")?.text;
+        const content = data.choices?.[0]?.message?.content;
         if (content) return content;
-      } else {
-        console.warn("Anthropic returned", res.status, await res.text());
       }
     } catch (e) {
-      console.warn("Anthropic call failed:", e);
+      console.warn(`Groq (${model}) failed:`, e);
     }
   }
+  return null;
+}
 
-  // 1. Primary: Groq
-  if (groqApiKey) {
-    const groqModels = [
-      "openai/gpt-oss-20b",
-      "openai/gpt-oss-120b",
-    ];
-    for (const gModel of groqModels) {
-      try {
-        const res = await fetch(
-          "https://api.groq.com/openai/v1/chat/completions",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${groqApiKey}`,
-            },
-            body: JSON.stringify({
-              model: gModel,
-              messages: [{ role: "user", content: prompt }],
-              temperature,
-              response_format: { type: "json_object" },
-            }),
-            signal: AbortSignal.timeout(14000),
-          }
-        );
-        if (res.ok) {
-          const data = await res.json();
-          const content = data.choices?.[0]?.message?.content;
-          if (content) return content;
-        }
-      } catch (e) {
-        console.warn(`Groq (${gModel}) failed:`, e);
+async function tryGemini(prompt: string): Promise<string | null> {
+  const key = env("GEMINI_API_KEY", "NEXT_PUBLIC_GEMINI_API_KEY");
+  if (!key) return null;
+  const model = new GoogleGenerativeAI(key).getGenerativeModel({ model: "gemini-3.8-flash" });
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const text = (await model.generateContent(prompt)).response.text();
+      if (text) return text;
+    } catch (e: any) {
+      console.warn(`Gemini attempt ${attempt}/3 failed:`, e?.status || e);
+      if (attempt < 3) await sleep(attempt * 1500);
+    }
+  }
+  return null;
+}
+
+async function tryOpenRouter(prompt: string, temperature: number): Promise<string | null> {
+  const key = env("OPENROUTER_API_KEY", "NEXT_PUBLIC_OPENROUTER_API_KEY");
+  if (!key) return null;
+  for (const model of ["meta-llama/llama-3.3-70b-instruct", "meta-llama/llama-3.1-8b-instruct:free"]) {
+    try {
+      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
+          "HTTP-Referer": "http://localhost:3000",
+          "X-Title": "Adaptive Quiz Application",
+        },
+        body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature }),
+        signal: AbortSignal.timeout(14000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const content = data.choices?.[0]?.message?.content;
+        if (content) return content;
       }
+    } catch (e) {
+      console.warn(`OpenRouter (${model}) call failed:`, e);
     }
   }
+  return null;
+}
 
-  // 2. Second (Backup): Google Gemini (`gemini-3.8-flash` with retry on 503)
-  if (geminiApiKey) {
-    const genAI = new GoogleGenerativeAI(geminiApiKey);
-    const model = genAI.getGenerativeModel({ model: "gemini-3.8-flash" });
+// Question writing: best quality first.
+const WRITER_ORDER: LLMProvider[] = ["groq", "gemini", "openrouter"];
+// "Verify" button: a DIFFERENT AI than the one that normally wrote the question, so it is a real second opinion.
+export const VERIFIER_ORDER: LLMProvider[] = ["gemini", "openrouter", "groq"];
 
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      try {
-        const result = await model.generateContent(prompt);
-        const text = result.response.text();
-        if (text) return text;
-      } catch (e: any) {
-        console.warn(`Gemini attempt ${attempt}/3 failed:`, e?.status || e);
-        if (attempt < 3) {
-          await sleep(attempt * 1500);
-        }
-      }
-    }
+export async function callLLMJson(
+  prompt: string,
+  temperature = 0.4,
+  order: LLMProvider[] = WRITER_ORDER
+): Promise<string> {
+  for (const provider of order) {
+    const text =
+      provider === "groq"
+        ? await tryGroq(prompt, temperature)
+        : provider === "gemini"
+        ? await tryGemini(prompt)
+        : await tryOpenRouter(prompt, temperature);
+    if (text) return text;
   }
-
-  // 3. Third: OpenRouter
-  if (openRouterApiKey) {
-    const openRouterModels = [
-      "meta-llama/llama-3.3-70b-instruct",
-      "meta-llama/llama-3.1-8b-instruct:free",
-    ];
-    for (const orModel of openRouterModels) {
-      try {
-        const res = await fetch(
-          "https://openrouter.ai/api/v1/chat/completions",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${openRouterApiKey}`,
-              "HTTP-Referer": "http://localhost:3000",
-              "X-Title": "Adaptive Quiz Application",
-            },
-            body: JSON.stringify({
-              model: orModel,
-              messages: [{ role: "user", content: prompt }],
-              temperature,
-            }),
-            signal: AbortSignal.timeout(14000),
-          }
-        );
-        if (res.ok) {
-          const data = await res.json();
-          const content = data.choices?.[0]?.message?.content;
-          if (content) return content;
-        }
-      } catch (e) {
-        console.warn(`OpenRouter (${orModel}) call failed:`, e);
-      }
-    }
-  }
-
-  throw new Error("All AI providers (Anthropic, Groq, Gemini, OpenRouter) failed.");
+  throw new Error("All AI providers (Groq, Gemini, OpenRouter) failed.");
 }
 
 export async function generateAdaptiveQuestions(
@@ -509,7 +472,7 @@ Return ONLY valid JSON:
 }
 `;
 
-  const rawText = await callLLMJson(prompt, 0.1);
+  const rawText = await callLLMJson(prompt, 0.1, VERIFIER_ORDER);
   const parsed = extractJsonObject(rawText);
 
   const verifiedIdx =
