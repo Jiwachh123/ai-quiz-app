@@ -1,220 +1,17 @@
-
 import { NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { v4 as uuidv4 } from "uuid";
+import { generateAdaptiveQuestions, understandTopic } from "@backend/lib/adaptive-generator";
+import { Difficulty } from "@frontend/types";
 
-
-type Difficulty = "easy" | "medium" | "hard";
-
-function createPrompt(
-  topic: string,
-  count: number,
-  difficulty: Difficulty,
-  sourceText = ""
-) {
-  const source = sourceText
-    ? `\nBase the questions ONLY on this study material:\n"""\n${sourceText}\n"""\n`
-    : "";
-  return `Generate exactly ${count} educational multiple-choice questions about "${topic}".${source}
-
-Difficulty: ${difficulty}.
-
-Rules:
-- Exactly 4 options per question.
-- Exactly one correct answer.
-- correctAnswer must be an integer: 0, 1, 2, or 3.
-- Include a short explanation.
-- Return a JSON object with a "questions" array.
-- Do not include markdown or text outside the JSON.`;
-}
-
-function parseQuestions(
-  text: string,
-  count: number,
-  topic: string,
-  difficulty: Difficulty
-) {
-  const cleaned = text
-    .replace(/```json/gi, "")
-    .replace(/```/g, "")
-    .trim();
-
-  const parsed = JSON.parse(cleaned);
-  const questions = Array.isArray(parsed)
-    ? parsed
-    : parsed.questions;
-
-  if (!Array.isArray(questions) || questions.length !== count) {
-    throw new Error("AI returned an incorrect question count");
-  }
-
-  if (
-    questions.some(
-      (q: any) =>
-        typeof q.question !== "string" ||
-        !Array.isArray(q.options) ||
-        q.options.length !== 4 ||
-        q.options.some((option: any) => typeof option !== "string") ||
-        !Number.isInteger(q.correctAnswer) ||
-        q.correctAnswer < 0 ||
-        q.correctAnswer > 3
-    )
-  ) {
-    throw new Error("AI returned invalid question data");
-  }
-
-  return questions.map((q: any) => ({
-    id: uuidv4(),
-    question: q.question,
-    options: q.options,
-    correctAnswer: q.correctAnswer,
-    explanation: q.explanation || "",
-    difficulty,
-    topic,
-  }));
-}
-
-async function withTimeout<T>(
-  promise: Promise<T>,
-  milliseconds = 12000
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error("Provider timed out")),
-          milliseconds
-        );
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer!);
-  }
-}
-
-async function generateWithGroq(
-  prompt: string,
-  count: number,
-  topic: string,
-  difficulty: Difficulty
-) {
-  const key = process.env.GROQ_API_KEY;
-  if (!key) throw new Error("Groq key missing");
-
-  const response = await fetch(
-    "https://api.groq.com/openai/v1/chat/completions",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify({
-        model: "openai/gpt-oss-20b",
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.3,
-        max_tokens: 3000,
-        response_format: { type: "json_object" },
-      }),
-      signal: AbortSignal.timeout(12000),
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(`Groq error: ${response.status}`);
-  }
-
-  const data = await response.json();
-  const content = data.choices?.[0]?.message?.content;
-
-  if (!content) throw new Error("Groq returned empty response");
-
-  return parseQuestions(content, count, topic, difficulty);
-}
-
-async function generateWithGemini(
-  prompt: string,
-  count: number,
-  topic: string,
-  difficulty: Difficulty
-) {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("Gemini key missing");
-
-  const genAI = new GoogleGenerativeAI(key);
-  const model = genAI.getGenerativeModel({
-    model: "gemini-3.8-flash",
-  });
-
-  const result = await withTimeout(
-    model.generateContent(prompt),
-    12000
-  );
-
-  return parseQuestions(
-    result.response.text(),
-    count,
-    topic,
-    difficulty
-  );
-}
-
-async function generateWithOpenRouter(
-  prompt: string,
-  count: number,
-  topic: string,
-  difficulty: Difficulty
-) {
-  const key = process.env.OPENROUTER_API_KEY;
-  if (!key) throw new Error("OpenRouter key missing");
-
-  const response = await fetch(
-    "https://openrouter.ai/api/v1/chat/completions",
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${key}`,
-        "HTTP-Referer": "http://localhost:3002",
-        "X-Title": "AI Quiz Master",
-      },
-      body: JSON.stringify({
-        model: "meta-llama/llama-3.3-70b-instruct",
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0.3,
-        max_tokens: 3000,
-        response_format: { type: "json_object" },
-      }),
-      signal: AbortSignal.timeout(12000),
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(`OpenRouter error: ${response.status}`);
-  }
-
-  const data = await response.json();
-  const content = data.choices?.[0]?.message?.content;
-
-  if (!content) throw new Error("OpenRouter returned empty response");
-
-  return parseQuestions(content, count, topic, difficulty);
-}
-
+// Used by teachers to build a whole quiz at once.
+// It shares the same question logic as the adaptive quiz (topic understanding, no "questions about the exam").
 export async function POST(request: Request) {
   try {
     const body = await request.json();
 
-    const topic =
-      typeof body.topic === "string" ? body.topic.trim() : "";
-
+    const topic = typeof body.topic === "string" ? body.topic.trim() : "";
     const count = Number(body.count);
     const difficulty = body.difficulty as Difficulty;
-    const sourceText =
-      typeof body.sourceText === "string" ? body.sourceText.trim().slice(0, 8000) : "";
+    const sourceText = typeof body.sourceText === "string" ? body.sourceText.trim().slice(0, 8000) : "";
 
     if (
       !topic ||
@@ -224,90 +21,45 @@ export async function POST(request: Request) {
       count > 50 ||
       !["easy", "medium", "hard"].includes(difficulty)
     ) {
-      return NextResponse.json(
-        { error: "Invalid quiz details" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Invalid quiz details" }, { status: 400 });
     }
 
-    const allQuestions = [];
+    // If the teacher pasted notes, questions come from those notes; otherwise work out what to practise
+    const blueprint = sourceText ? null : await understandTopic(topic);
+
+    const all: { id: string; question: string; options: string[]; correctAnswer: number; explanation: string; difficulty: Difficulty; topic: string }[] = [];
     const batchSize = 5;
+    let rounds = 0;
 
-    for (let i = 0; i < count; i += batchSize) {
-      const currentCount = Math.min(batchSize, count - i);
-
-      const prompt = createPrompt(
+    while (all.length < count && rounds < Math.ceil(count / batchSize) + 4) {
+      rounds++;
+      const currentCount = Math.min(batchSize, count - all.length);
+      const questions = await generateAdaptiveQuestions(
         topic,
-        currentCount,
         difficulty,
-        sourceText
+        currentCount,
+        sourceText ? "syllabus" : "custom",
+        sourceText || undefined,
+        all.map((q) => q.question),
+        blueprint
       );
-
-      const providers = [
-        {
-          name: "Groq",
-          generate: () =>
-            generateWithGroq(
-              prompt,
-              currentCount,
-              topic,
-              difficulty
-            ),
-        },
-        {
-          name: "Gemini",
-          generate: () =>
-            generateWithGemini(
-              prompt,
-              currentCount,
-              topic,
-              difficulty
-            ),
-        },
-        {
-          name: "OpenRouter",
-          generate: () =>
-            generateWithOpenRouter(
-              prompt,
-              currentCount,
-              topic,
-              difficulty
-            ),
-        },
-      ];
-
-      let batchQuestions = null;
-
-      for (const provider of providers) {
-        try {
-          batchQuestions = await provider.generate();
-
-          console.log(
-            `${provider.name} generated batch ${Math.floor(i / batchSize) + 1}`
-          );
-
-          break;
-        } catch (error) {
-          console.warn(`${provider.name} failed:`, error);
-        }
+      for (const q of questions) {
+        all.push({
+          id: q.id,
+          question: q.question,
+          options: q.options,
+          correctAnswer: q.correctAnswer,
+          explanation: q.explanation,
+          difficulty,
+          topic,
+        });
       }
-
-      if (!batchQuestions) {
-        throw new Error("All AI providers failed for a batch");
-      }
-
-      allQuestions.push(...batchQuestions);
     }
 
-    return NextResponse.json({
-      questions: allQuestions,
-    });
+    if (all.length < count) throw new Error("Could not generate enough questions");
+    return NextResponse.json({ questions: all.slice(0, count) });
   } catch (error) {
     console.error("Quiz generation failed:", error);
-
-    return NextResponse.json(
-      { error: "Quiz generation failed. Please try again." },
-      { status: 503 }
-    );
+    return NextResponse.json({ error: "Quiz generation failed. Please try again." }, { status: 503 });
   }
 }
