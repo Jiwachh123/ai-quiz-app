@@ -10,6 +10,8 @@ import {
   recordRevisionReview,
 } from "@frontend/lib/storage";
 import { User, RevisionCard } from "@frontend/types";
+import { prepareSound, playAnswerSound } from "@frontend/lib/answer-sounds";
+import CorrectCelebration from "@frontend/components/CorrectCelebration";
 import {
   Brain,
   ArrowLeft,
@@ -36,6 +38,7 @@ export default function SmartRevisionPage() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
   const [revealed, setRevealed] = useState(false);
+  const [celebrating, setCelebrating] = useState(false);
 
   const loadCards = (userId: string) => {
     setAllCards(getRevisionCardsByUser(userId));
@@ -56,6 +59,10 @@ export default function SmartRevisionPage() {
 
   const handleCheck = () => {
     if (selectedOpt === null || !currentCard) return;
+    // Same sound and confetti as a normal quiz (called from the click so the browser allows sound)
+    const isCorrect = selectedOpt === currentCard.question.correctAnswer;
+    playAnswerSound(isCorrect);
+    setCelebrating(isCorrect);
     setRevealed(true);
   };
 
@@ -65,6 +72,7 @@ export default function SmartRevisionPage() {
     recordRevisionReview(currentCard.id, isCorrect);
     setSelectedOpt(null);
     setRevealed(false);
+    setCelebrating(false);
     loadCards(user.id);
     setActiveIndex(0);
   };
@@ -75,6 +83,7 @@ export default function SmartRevisionPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
+      {celebrating && <CorrectCelebration onDone={() => setCelebrating(false)} />}
       <nav className="bg-slate-900/80 backdrop-blur-md border-b border-slate-800 sticky top-0 z-40">
         <div className="max-w-4xl mx-auto px-4 py-3.5 flex items-center justify-between">
           <Link
@@ -137,7 +146,10 @@ export default function SmartRevisionPage() {
                   <button
                     key={idx}
                     disabled={revealed}
-                    onClick={() => setSelectedOpt(idx)}
+                    onClick={() => {
+                      prepareSound();
+                      setSelectedOpt(idx);
+                    }}
                     className={`w-full text-left p-3.5 rounded-xl border text-sm transition flex items-center justify-between ${
                       isRight
                         ? "border-emerald-500 bg-emerald-500/15 text-emerald-200"
