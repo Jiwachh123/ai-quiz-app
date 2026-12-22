@@ -39,22 +39,73 @@ export interface TopicBlueprint {
   year: string; // e.g. "2025" (or empty)
   sections: { name: string; subtopics: string[] }[];
   questionStyle: string;
+  fullName: string; // what the topic means in full, e.g. "Computer Organization and Architecture" for "COA" (empty if it needs no expanding)
   focus: string; // a narrow topic inside a bigger subject, e.g. "Normalization" for "DBMS normalization" (empty if none)
   outside: string[]; // nearby topics of the same subject that must NOT be asked
 }
 
 const blueprintCache = new Map<string, TopicBlueprint | null>();
 
+// Short names students type for university subjects. Without this the AI may pick the wrong meaning
+// (for example "COA" as "Chart of Accounts" or "Certificate of Analysis").
+const SUBJECT_ABBREVIATIONS: Record<string, string> = {
+  coa: "Computer Organization and Architecture",
+  ca: "Computer Architecture",
+  dbms: "Database Management Systems",
+  rdbms: "Relational Database Management Systems",
+  os: "Operating Systems",
+  cn: "Computer Networks",
+  toc: "Theory of Computation",
+  flat: "Formal Languages and Automata Theory",
+  daa: "Design and Analysis of Algorithms",
+  dsa: "Data Structures and Algorithms",
+  ds: "Data Structures",
+  cd: "Compiler Design",
+  se: "Software Engineering",
+  oop: "Object-Oriented Programming",
+  oops: "Object-Oriented Programming",
+  ml: "Machine Learning",
+  ai: "Artificial Intelligence",
+  dl: "Deep Learning",
+  nlp: "Natural Language Processing",
+  wit: "Web and Internet Technology",
+  dld: "Digital Logic Design",
+  dm: "Discrete Mathematics",
+  mp: "Microprocessors",
+  mpmc: "Microprocessors and Microcontrollers",
+  cg: "Computer Graphics",
+  iot: "Internet of Things",
+  dip: "Digital Image Processing",
+  dsp: "Digital Signal Processing",
+  edc: "Electronic Devices and Circuits",
+};
+
+/** "COA" -> "Computer Organization and Architecture". Only expands a bare abbreviation, or one typed in CAPITALS. */
+export function expandSubjectAbbreviation(topic: string): string {
+  const text = topic.trim();
+  const whole = SUBJECT_ABBREVIATIONS[text.toLowerCase()];
+  if (whole) return whole;
+  const m = text.match(/^([A-Z]{2,5})\b(.*)$/);
+  if (m && SUBJECT_ABBREVIATIONS[m[1].toLowerCase()]) {
+    return `${SUBJECT_ABBREVIATIONS[m[1].toLowerCase()]}${m[2]}`.trim();
+  }
+  return "";
+}
+
 function cleanList(v: unknown, max: number): string[] {
   return Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean).slice(0, max) : [];
 }
 
-export async function understandTopic(topic: string): Promise<TopicBlueprint | null> {
-  const key = topic.trim().toLowerCase();
+export async function understandTopic(topic: string, context = ""): Promise<TopicBlueprint | null> {
+  const key = `${topic.trim().toLowerCase()}|${context.trim().toLowerCase()}`;
   if (blueprintCache.has(key)) return blueprintCache.get(key) ?? null;
+  const knownName = expandSubjectAbbreviation(topic);
 
   const prompt = `
 A student typed this as the topic for a multiple-choice practice quiz: "${topic}"
+${knownName ? `They are a university engineering student. This topic means: "${knownName}".\n` : ""}${
+    context.trim() ? `They also named the quiz: "${context.trim()}". Use this to understand what the topic means.\n` : ""
+  }If the topic is an abbreviation, work out its full meaning for a university engineering student (computer science by default).
 
 Decide what they want to PRACTISE.
 - If the topic names an exam, a company test, a recruitment test or a type of question paper
@@ -79,6 +130,7 @@ Return ONLY valid JSON:
     { "name": "section or area that really appears in that test", "subtopics": ["skill area", "skill area"] }
   ],
   "questionStyle": "one or two sentences: how questions in this test look (length, numbers, typical traps)",
+  "fullName": "the topic written out in full if it was an abbreviation (e.g. COA -> Computer Organization and Architecture), else empty",
   "focus": "the narrow topic the quiz must stay inside, or empty",
   "outside": ["nearby topic to avoid", "nearby topic to avoid"]
 }
@@ -107,6 +159,7 @@ Rules:
       year: String(parsed.year || "").trim().slice(0, 10),
       sections,
       questionStyle: String(parsed.questionStyle || "").trim().slice(0, 400),
+      fullName: knownName || String(parsed.fullName || "").trim().slice(0, 120),
       focus: parsed.kind === "exam_practice" ? "" : String(parsed.focus || "").trim().slice(0, 100),
       outside: parsed.kind === "exam_practice" ? [] : cleanList(parsed.outside, 10),
     };
@@ -114,6 +167,9 @@ Rules:
     console.warn("Topic understanding failed, using the general prompt:", e);
   }
 
+  if (!result && knownName) {
+    result = { kind: "subject", exam: "", year: "", sections: [], questionStyle: "", fullName: knownName, focus: "", outside: [] };
+  }
   if (blueprintCache.size > 200) blueprintCache.clear();
   blueprintCache.set(key, result);
   return result;
@@ -211,7 +267,11 @@ function getPrompt(
   return `
 Generate exactly ${count} multiple-choice quiz questions.
 
-Topic: ${topic}
+Topic: ${topic}${
+    blueprint?.fullName && blueprint.fullName.toLowerCase() !== topic.trim().toLowerCase()
+      ? ` (this means: ${blueprint.fullName})`
+      : ""
+  }
 Quiz Mode: ${examMode.toUpperCase()} — ${modeGuidance[examMode]}
 Difficulty: ${difficultyGuidance[difficulty]}
 ${blueprintSection(blueprint)}${syllabusSection}${avoidSection}${hint}

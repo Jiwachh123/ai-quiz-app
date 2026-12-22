@@ -17,6 +17,8 @@ export async function POST(request: Request) {
         ? body.syllabusText.trim().slice(0, 4000)
         : undefined;
     const totalQuestions = Number(body.count) || 10;
+    // The title the student typed (e.g. "computer organization") helps the AI understand a short topic like "COA"
+    const quizTitle = typeof body.title === "string" ? body.title.trim().slice(0, 100) : "";
 
     if (!topic || topic.length > 200) {
       return NextResponse.json({ error: "Invalid topic" }, { status: 400 });
@@ -33,7 +35,7 @@ export async function POST(request: Request) {
     }
 
     // Work out once what the student wants to practise, and keep it for the whole quiz
-    const blueprint = syllabusText ? null : await understandTopic(topic);
+    const blueprint = syllabusText ? null : await understandTopic(topic, quizTitle);
 
     const questions = await generateAdaptiveQuestions(
       topic,
