@@ -47,6 +47,17 @@ import {
 
 const DIFF_STEPS: Difficulty[] = ["easy", "medium", "hard", "expert"];
 
+// The quiz is stored under one name, "Subject — Topic" (just "Subject" when no topic is given)
+const TOPIC_JOIN = " — ";
+const joinTopic = (subject: string, topic: string) =>
+  topic.trim() ? `${subject.trim()}${TOPIC_JOIN}${topic.trim()}` : subject.trim();
+const splitTopic = (full: string) => {
+  const i = full.indexOf(TOPIC_JOIN);
+  return i < 0
+    ? { subject: full.trim(), topic: "" }
+    : { subject: full.slice(0, i).trim(), topic: full.slice(i + TOPIC_JOIN.length).trim() };
+};
+
 function formatSec(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
@@ -63,7 +74,9 @@ function CreateQuizContent() {
   // Setup state
   const [examMode, setExamMode] = useState<ExamMode>("custom");
   const [title, setTitle] = useState("");
-  const [topic, setTopic] = useState("");
+  const [subject, setSubject] = useState(""); // required
+  const [topic, setTopic] = useState(""); // optional topic inside the subject
+  const fullTopic = joinTopic(subject, topic);
   const [description, setDescription] = useState("");
   const [count, setCount] = useState(10);
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
@@ -118,7 +131,9 @@ function CreateQuizContent() {
       setExamMode(paramMode);
     }
     if (paramTopic) {
-      setTopic(paramTopic);
+      const parts = splitTopic(paramTopic);
+      setSubject(parts.subject);
+      setTopic(parts.topic);
       if (isWeakArea) {
         setTitle(`Weak-Area Practice: ${paramTopic}`);
         setDescription(`Targeted adaptive practice session focusing on ${paramTopic}`);
@@ -266,11 +281,16 @@ function CreateQuizContent() {
     const targetTopic =
       examMode === "syllabus"
         ? syllabusText.trim().split("\n")[0].slice(0, 80).trim()
-        : (overrideTopic ?? topic).trim();
-    if (!targetTopic) {
-      setError("Please enter a topic or pick a subject.");
+        : overrideTopic ?? fullTopic;
+    if (examMode !== "syllabus" && !(overrideTopic ? splitTopic(overrideTopic).subject : subject.trim())) {
+      setError("Please enter the subject name. The topic is optional.");
       return;
     }
+    if (!targetTopic) {
+      setError("Please upload an image or paste some text first.");
+      return;
+    }
+    const sent = overrideTopic ? splitTopic(overrideTopic) : { subject: subject.trim(), topic: topic.trim() };
 
     setError("");
     setGenerating(true);
@@ -284,6 +304,9 @@ function CreateQuizContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           topic: targetTopic,
+          // two separate boxes: subject (required) and topic (optional); not used for image/text quizzes
+          subject: examMode === "syllabus" ? undefined : sent.subject,
+          topicName: examMode === "syllabus" ? undefined : sent.topic,
           title: title.trim() || undefined,
           count,
           difficulty,
@@ -297,7 +320,11 @@ function CreateQuizContent() {
         throw new Error(data.error || "Could not start adaptive quiz");
       }
 
-      if (overrideTopic) setTopic(overrideTopic);
+      if (overrideTopic) {
+        const parts = splitTopic(overrideTopic);
+        setSubject(parts.subject);
+        setTopic(parts.topic);
+      }
       setSessionToken(data.sessionToken);
       setQuizStartTime(Date.now());
       goToQuestion(data.question);
@@ -380,7 +407,7 @@ function CreateQuizContent() {
         const finalTimes = data.completedQuizData.questionTimes as number[];
         const finalConfidences = data.completedQuizData.confidences as ConfidenceLevel[];
         const finalLog = data.completedQuizData.decisionLog as AdaptiveDecisionLogEntry[];
-        const finalTopic = data.completedQuizData.topic || topic;
+        const finalTopic = data.completedQuizData.topic || fullTopic;
         const finalMode = (data.completedQuizData.examMode || examMode) as ExamMode;
 
         let createdAttempt: QuizAttempt;
@@ -831,7 +858,7 @@ function CreateQuizContent() {
                 <span className="text-xs font-medium text-slate-400">
                   Question {answeredCount + (feedback ? 0 : 1)} of {count} •{" "}
                   <span className="text-indigo-300">
-                    {currentQuestion.subtopic || topic}
+                    {currentQuestion.subtopic || fullTopic}
                   </span>
                 </span>
                 {/* 4-Level Difficulty Cap Indicator */}
@@ -1070,7 +1097,9 @@ function CreateQuizContent() {
                     type="button"
                     onClick={() => {
                       setExamMode("custom");
-                      setTopic(wt);
+                      const parts = splitTopic(wt);
+                      setSubject(parts.subject);
+                      setTopic(parts.topic);
                       setTitle(`Weak-Area Mastery: ${wt}`);
                     }}
                     className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-medium transition"
@@ -1178,22 +1207,38 @@ function CreateQuizContent() {
               </div>
             )}
 
-            <div className="grid md:grid-cols-2 gap-5">
-              {examMode !== "syllabus" && (
+            {examMode !== "syllabus" && (
+              <div className="grid md:grid-cols-2 gap-5">
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                    Topic / Subject Name *
+                    Subject Name *
+                  </label>
+                  <input
+                    type="text"
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    maxLength={100}
+                    placeholder="e.g. DBMS, Operating Systems, COA"
+                    className="w-full px-4 py-3 bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl text-white text-sm outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                    Topic Name (Optional)
                   </label>
                   <input
                     type="text"
                     value={topic}
                     onChange={(e) => setTopic(e.target.value)}
-                    placeholder="e.g. Operating Systems, DBMS, Normalization"
+                    maxLength={100}
+                    placeholder="e.g. Normalization (leave empty for the whole subject)"
                     className="w-full px-4 py-3 bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl text-white text-sm outline-none"
                   />
                 </div>
-              )}
+              </div>
+            )}
 
+            <div className="grid md:grid-cols-2 gap-5">
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
                   Number of Questions
@@ -1210,9 +1255,6 @@ function CreateQuizContent() {
                   ))}
                 </select>
               </div>
-            </div>
-
-            <div className="grid md:grid-cols-3 gap-5">
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
                   Starting Difficulty
@@ -1228,7 +1270,9 @@ function CreateQuizContent() {
                   <option value="expert">Expert</option>
                 </select>
               </div>
+            </div>
 
+            <div className="grid md:grid-cols-2 gap-5">
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
                   Quiz Timer (Optional)
