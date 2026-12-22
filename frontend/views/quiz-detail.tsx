@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
 import { getCurrentUser } from "@frontend/lib/auth";
+import { useFitToScreen } from "@frontend/lib/fit-to-screen";
 import { downloadSingleQuizReportPdf } from "@frontend/lib/pdf-report";
 import { AnalysisInsights, QuestionReview } from "@frontend/components/QuizReport";
 import { prepareSound, playAnswerSound } from "@frontend/lib/answer-sounds";
@@ -225,6 +226,9 @@ export default function TakeQuizPage() {
     questionTimesRef.current = [];
   };
 
+  const quizActive = !!user && !!quiz && !!currentQuestion && !(isFinished && completedAttempt);
+  const fit = useFitToScreen(quizActive, [currentIndex, showFeedback, disputeMessage, disputing]);
+
   if (!user || !quiz || !currentQuestion) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-950">
@@ -348,7 +352,7 @@ export default function TakeQuizPage() {
   const progress = ((currentIndex + 1) / quiz.questions.length) * 100;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="h-[100dvh] overflow-hidden flex flex-col bg-slate-950 text-slate-100">
       {celebrating && <CorrectCelebration onDone={() => setCelebrating(false)} />}
       <nav className="bg-slate-900/80 backdrop-blur-md border-b border-slate-800 sticky top-0 z-40">
         <div className="max-w-3xl mx-auto px-4 py-3.5 flex items-center justify-between">
@@ -369,9 +373,9 @@ export default function TakeQuizPage() {
         </div>
       </nav>
 
-      <main className="max-w-3xl mx-auto px-4 py-10">
-        <div className="bg-slate-900 rounded-2xl border border-slate-800 p-6 md:p-8 shadow-xl">
-          <div className="flex items-center justify-between mb-4">
+      <main className="flex-1 min-h-0 w-full max-w-3xl mx-auto px-3 sm:px-4 py-3 flex flex-col">
+        <div className="flex-1 min-h-0 flex flex-col bg-slate-900 rounded-2xl border border-slate-800 p-4 md:p-5 shadow-xl">
+          <div className="flex-none flex items-center justify-between mb-3">
             <span className="text-xs text-slate-400">
               Question {currentIndex + 1} of {quiz.questions.length} •{" "}
               <span className="text-indigo-300">
@@ -389,18 +393,21 @@ export default function TakeQuizPage() {
             </div>
           </div>
 
-          <div className="h-2 bg-slate-800 rounded-full mb-8 overflow-hidden">
+          <div className="flex-none h-2 bg-slate-800 rounded-full mb-3 overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 transition-all"
               style={{ width: `${progress}%` }}
             />
           </div>
 
-          <h2 className="text-xl font-bold text-white mb-6">
+          {/* Content is shrunk to fit the window; scrolling is only a last resort for huge questions */}
+          <div ref={fit.box} className="flex-1 min-h-0 overflow-y-auto">
+          <div ref={fit.inner}>
+          <h2 className="text-lg sm:text-xl font-bold text-white mb-4">
             {currentQuestion.question}
           </h2>
 
-          <div className="space-y-3">
+          <div className="space-y-2">
             {currentQuestion.options.map((option, index) => {
               const isCorrect =
                 showFeedback && index === currentQuestion.correctAnswer;
@@ -411,7 +418,7 @@ export default function TakeQuizPage() {
                   key={index}
                   disabled={showFeedback}
                   onClick={() => handleSelect(index)}
-                  className={`w-full text-left p-4 rounded-xl border transition flex items-center justify-between ${
+                  className={`w-full text-left p-3 rounded-xl border transition flex items-center justify-between ${
                     isCorrect
                       ? "border-emerald-500 bg-emerald-500/15 text-emerald-200"
                       : showFeedback && isSelected
@@ -439,7 +446,7 @@ export default function TakeQuizPage() {
           </div>
 
           {showFeedback && (
-            <div className="mt-6 p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+            <div className="mt-3 p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
               <div className="flex items-center justify-between">
                 <p
                   className={`font-bold text-sm ${
@@ -476,27 +483,30 @@ export default function TakeQuizPage() {
             </div>
           )}
 
+          </div>
+          </div>
+
           {showFeedback ? (
             <button
               onClick={handleNext}
-              className="w-full mt-6 py-3.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl font-semibold transition"
+              className="flex-none w-full mt-3 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl font-semibold transition"
             >
               {currentIndex + 1 >= quiz.questions.length
                 ? "Finish & View Quiz Analysis"
                 : "Next Question →"}
             </button>
           ) : (
-            <div className="mt-6 flex gap-3">
+            <div className="flex-none mt-3 flex gap-3">
               <button
                 onClick={handleSkip}
-                className="px-6 py-3.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-semibold transition"
+                className="px-6 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-semibold transition"
               >
                 Skip
               </button>
               <button
                 onClick={handleSubmitAnswer}
                 disabled={selected === null}
-                className="flex-1 py-3.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl font-semibold disabled:opacity-50 transition"
+                className="flex-1 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl font-semibold disabled:opacity-50 transition"
               >
                 Submit Answer
               </button>

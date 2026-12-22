@@ -18,6 +18,9 @@ export async function POST(request: Request) {
         : undefined;
     const totalQuestions = Number(body.count) || 10;
     // The title the student typed (e.g. "computer organization") helps the AI understand a short topic like "COA"
+    // Two boxes on the setup page: subject (required) and an optional topic inside it
+    const subjectName = typeof body.subject === "string" ? body.subject.trim().slice(0, 100) : "";
+    const topicName = typeof body.topicName === "string" ? body.topicName.trim().slice(0, 100) : "";
     const quizTitle = typeof body.title === "string" ? body.title.trim().slice(0, 100) : "";
 
     if (!topic || topic.length > 200) {
@@ -35,7 +38,11 @@ export async function POST(request: Request) {
     }
 
     // Work out once what the student wants to practise, and keep it for the whole quiz
-    const blueprint = syllabusText ? null : await understandTopic(topic, quizTitle);
+    const blueprint = syllabusText ? null : await understandTopic(
+          topic,
+          quizTitle,
+          subjectName ? { subject: subjectName, topic: topicName } : undefined
+        );
 
     const questions = await generateAdaptiveQuestions(
       topic,

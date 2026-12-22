@@ -96,14 +96,31 @@ function cleanList(v: unknown, max: number): string[] {
   return Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean).slice(0, max) : [];
 }
 
-export async function understandTopic(topic: string, context = ""): Promise<TopicBlueprint | null> {
-  const key = `${topic.trim().toLowerCase()}|${context.trim().toLowerCase()}`;
+export async function understandTopic(
+  topic: string,
+  context = "",
+  // When the student filled two boxes: the subject (required) and a topic inside it (optional)
+  scope?: { subject: string; topic: string }
+): Promise<TopicBlueprint | null> {
+  const subjectBox = scope?.subject.trim() || "";
+  const topicBox = scope?.topic.trim() || "";
+  const key = `${topic.trim().toLowerCase()}|${context.trim().toLowerCase()}|${subjectBox.toLowerCase()}|${topicBox.toLowerCase()}`;
   if (blueprintCache.has(key)) return blueprintCache.get(key) ?? null;
-  const knownName = expandSubjectAbbreviation(topic);
+  const subjectMeaning = expandSubjectAbbreviation(subjectBox || topic);
+  const knownName = subjectMeaning && topicBox ? `${subjectMeaning} — ${topicBox}` : subjectMeaning;
 
   const prompt = `
 A student typed this as the topic for a multiple-choice practice quiz: "${topic}"
 ${knownName ? `They are a university engineering student. This topic means: "${knownName}".\n` : ""}${
+    subjectBox && topicBox
+      ? `The student filled two boxes. Subject: "${subjectBox}". Topic inside that subject: "${topicBox}".
+They want questions ONLY about "${topicBox}" within "${subjectBox}": kind = "subject", focus = that topic, "sections" only parts inside it,
+and "outside" = up to 10 other topics of "${subjectBox}" that must NOT be asked.\n`
+      : subjectBox
+      ? `The student filled only the Subject box ("${subjectBox}") and left the topic empty, so they want the WHOLE subject:
+kind = "subject", focus = "", outside = [], and "sections" = its main areas.\n`
+      : ""
+  }${
     context.trim() ? `They also named the quiz: "${context.trim()}". Use this to understand what the topic means.\n` : ""
   }If the topic is an abbreviation, work out its full meaning for a university engineering student (computer science by default).
 
@@ -160,15 +177,30 @@ Rules:
       sections,
       questionStyle: String(parsed.questionStyle || "").trim().slice(0, 400),
       fullName: knownName || String(parsed.fullName || "").trim().slice(0, 120),
-      focus: parsed.kind === "exam_practice" ? "" : String(parsed.focus || "").trim().slice(0, 100),
+      focus: topicBox
+        ? `${topicBox}${subjectBox ? ` (in ${subjectBox})` : ""}`.slice(0, 100)
+        : subjectBox
+        ? ""
+        : parsed.kind === "exam_practice"
+        ? ""
+        : String(parsed.focus || "").trim().slice(0, 100),
       outside: parsed.kind === "exam_practice" ? [] : cleanList(parsed.outside, 10),
     };
   } catch (e) {
     console.warn("Topic understanding failed, using the general prompt:", e);
   }
 
-  if (!result && knownName) {
-    result = { kind: "subject", exam: "", year: "", sections: [], questionStyle: "", fullName: knownName, focus: "", outside: [] };
+  if (!result && (knownName || topicBox)) {
+    result = {
+      kind: "subject",
+      exam: "",
+      year: "",
+      sections: [],
+      questionStyle: "",
+      fullName: knownName,
+      focus: topicBox ? `${topicBox}${subjectBox ? ` (in ${subjectBox})` : ""}` : "",
+      outside: [],
+    };
   }
   if (blueprintCache.size > 200) blueprintCache.clear();
   blueprintCache.set(key, result);

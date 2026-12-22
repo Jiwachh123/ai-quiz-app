@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { getCurrentUser } from "@frontend/lib/auth";
+import { useFitToScreen } from "@frontend/lib/fit-to-screen";
 import {
   saveCompletedAdaptiveQuizAndAttempt,
   calculateUserStats,
@@ -46,6 +47,17 @@ import {
 
 const DIFF_STEPS: Difficulty[] = ["easy", "medium", "hard", "expert"];
 
+// The quiz is stored under one name, "Subject — Topic" (just "Subject" when no topic is given)
+const TOPIC_JOIN = " — ";
+const joinTopic = (subject: string, topic: string) =>
+  topic.trim() ? `${subject.trim()}${TOPIC_JOIN}${topic.trim()}` : subject.trim();
+const splitTopic = (full: string) => {
+  const i = full.indexOf(TOPIC_JOIN);
+  return i < 0
+    ? { subject: full.trim(), topic: "" }
+    : { subject: full.slice(0, i).trim(), topic: full.slice(i + TOPIC_JOIN.length).trim() };
+};
+
 function formatSec(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
@@ -62,7 +74,9 @@ function CreateQuizContent() {
   // Setup state
   const [examMode, setExamMode] = useState<ExamMode>("custom");
   const [title, setTitle] = useState("");
-  const [topic, setTopic] = useState("");
+  const [subject, setSubject] = useState(""); // required
+  const [topic, setTopic] = useState(""); // optional topic inside the subject
+  const fullTopic = joinTopic(subject, topic);
   const [description, setDescription] = useState("");
   const [count, setCount] = useState(10);
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
@@ -117,7 +131,9 @@ function CreateQuizContent() {
       setExamMode(paramMode);
     }
     if (paramTopic) {
-      setTopic(paramTopic);
+      const parts = splitTopic(paramTopic);
+      setSubject(parts.subject);
+      setTopic(parts.topic);
       if (isWeakArea) {
         setTitle(`Weak-Area Practice: ${paramTopic}`);
         setDescription(`Targeted adaptive practice session focusing on ${paramTopic}`);
@@ -265,11 +281,16 @@ function CreateQuizContent() {
     const targetTopic =
       examMode === "syllabus"
         ? syllabusText.trim().split("\n")[0].slice(0, 80).trim()
-        : (overrideTopic ?? topic).trim();
-    if (!targetTopic) {
-      setError("Please enter a topic or pick a subject.");
+        : overrideTopic ?? fullTopic;
+    if (examMode !== "syllabus" && !(overrideTopic ? splitTopic(overrideTopic).subject : subject.trim())) {
+      setError("Please enter the subject name. The topic is optional.");
       return;
     }
+    if (!targetTopic) {
+      setError("Please upload an image or paste some text first.");
+      return;
+    }
+    const sent = overrideTopic ? splitTopic(overrideTopic) : { subject: subject.trim(), topic: topic.trim() };
 
     setError("");
     setGenerating(true);
@@ -283,6 +304,9 @@ function CreateQuizContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           topic: targetTopic,
+          // two separate boxes: subject (required) and topic (optional); not used for image/text quizzes
+          subject: examMode === "syllabus" ? undefined : sent.subject,
+          topicName: examMode === "syllabus" ? undefined : sent.topic,
           count,
           difficulty,
           examMode,
@@ -295,7 +319,11 @@ function CreateQuizContent() {
         throw new Error(data.error || "Could not start adaptive quiz");
       }
 
-      if (overrideTopic) setTopic(overrideTopic);
+      if (overrideTopic) {
+        const parts = splitTopic(overrideTopic);
+        setSubject(parts.subject);
+        setTopic(parts.topic);
+      }
       setSessionToken(data.sessionToken);
       setQuizStartTime(Date.now());
       goToQuestion(data.question);
@@ -378,14 +406,14 @@ function CreateQuizContent() {
         const finalTimes = data.completedQuizData.questionTimes as number[];
         const finalConfidences = data.completedQuizData.confidences as ConfidenceLevel[];
         const finalLog = data.completedQuizData.decisionLog as AdaptiveDecisionLogEntry[];
-        const finalTopic = data.completedQuizData.topic || topic;
+        const finalTopic = data.completedQuizData.topic || fullTopic;
         const finalMode = (data.completedQuizData.examMode || examMode) as ExamMode;
 
         let createdAttempt: QuizAttempt;
         if (user) {
           const { attempt } = saveCompletedAdaptiveQuizAndAttempt({
             userId: user.id,
-            title: title.trim() || `${finalTopic} (${finalMode.toUpperCase()}) Quiz`,
+            title: title.trim() || finalMode === "syllabus" ? `${finalTopic} (Image/Text) Quiz` : `${finalTopic} Quiz`,
             description,
             topic: finalTopic,
             examMode: finalMode,
@@ -531,6 +559,11 @@ function CreateQuizContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questionElapsedSec, currentQuestion]);
 
+  // While a question is on screen the page fits the window: the text shrinks a little for long
+  // questions (instead of scrolling) and grows back to full size for short ones.
+  const quizActive = !!currentQuestion && !(quizFinished && savedAttempt);
+  const fit = useFitToScreen(quizActive, [currentQuestion?.id, feedback, disputeResult, error, checkingAnswer]);
+
   if (!authChecked) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-950">
@@ -540,7 +573,11 @@ function CreateQuizContent() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div
+      className={`bg-slate-950 text-slate-100 ${
+        quizActive ? "h-[100dvh] overflow-hidden flex flex-col" : "min-h-screen"
+      }`}
+    >
       {celebrating && <CorrectCelebration onDone={() => setCelebrating(false)} />}
       <nav className="bg-slate-900/80 backdrop-blur-md border-b border-slate-800 sticky top-0 z-40">
         <div className="max-w-5xl mx-auto px-4 py-3.5 flex items-center justify-between">
@@ -812,15 +849,15 @@ function CreateQuizContent() {
         </main>
       ) : currentQuestion ? (
         /* ACTIVE ADAPTIVE QUIZ SCREEN */
-        <div className="max-w-3xl mx-auto px-4 py-8">
-          <div className="bg-slate-900 rounded-2xl border border-slate-800 p-6 md:p-8 shadow-xl">
+        <div className="flex-1 min-h-0 w-full max-w-3xl mx-auto px-3 sm:px-4 py-3 flex flex-col">
+          <div className="flex-1 min-h-0 flex flex-col bg-slate-900 rounded-2xl border border-slate-800 p-4 md:p-5 shadow-xl">
             {/* Top Status Bar: Question #, 4-Level Difficulty Ladder, Live Timers */}
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <div className="flex-none flex flex-wrap items-center justify-between gap-3 mb-3">
               <div>
                 <span className="text-xs font-medium text-slate-400">
                   Question {answeredCount + (feedback ? 0 : 1)} of {count} •{" "}
                   <span className="text-indigo-300">
-                    {currentQuestion.subtopic || topic}
+                    {currentQuestion.subtopic || fullTopic}
                   </span>
                 </span>
                 {/* 4-Level Difficulty Cap Indicator */}
@@ -863,24 +900,27 @@ function CreateQuizContent() {
               </div>
             </div>
 
-            <div className="h-2 bg-slate-800 rounded-full mb-7 overflow-hidden">
+            <div className="flex-none h-2 bg-slate-800 rounded-full mb-3 overflow-hidden">
               <div
                 className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all"
                 style={{ width: `${(answeredCount / count) * 100}%` }}
               />
             </div>
 
+            {/* Scroll area: content is shrunk to fit; scrolling is only a last resort for huge questions */}
+            <div ref={fit.box} className="flex-1 min-h-0 overflow-y-auto">
+              <div ref={fit.inner}>
             {error && (
-              <div className="mb-5 p-3.5 bg-rose-500/10 text-rose-300 text-sm rounded-xl border border-rose-500/30">
+              <div className="mb-3 p-3.5 bg-rose-500/10 text-rose-300 text-sm rounded-xl border border-rose-500/30">
                 {error}
               </div>
             )}
 
-            <h2 className="text-xl font-bold text-white mb-6">
+            <h2 className="text-lg sm:text-xl font-bold text-white mb-4">
               {currentQuestion.question}
             </h2>
 
-            <div className="space-y-3">
+            <div className="space-y-2">
               {currentQuestion.options.map((option: string, index: number) => {
                 const isCorrect = feedback && index === feedback.correctAnswer;
                 const isSelected = selectedAnswer === index;
@@ -890,7 +930,7 @@ function CreateQuizContent() {
                     key={index}
                     disabled={!!feedback || checkingAnswer}
                     onClick={() => setSelectedAnswer(index)}
-                    className={`w-full text-left p-4 rounded-xl border transition flex items-center justify-between ${
+                    className={`w-full text-left p-3 rounded-xl border transition flex items-center justify-between ${
                       isCorrect
                         ? "border-emerald-500 bg-emerald-500/15 text-emerald-200"
                         : feedback && isSelected
@@ -919,7 +959,7 @@ function CreateQuizContent() {
 
             {/* Confidence Soft Signal Selector */}
             {!feedback && (
-              <div className="mt-5 p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="mt-3 p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <span className="text-xs text-slate-400 font-medium">
                   Confidence Signal (helps Adaptive Engine calibrate difficulty):
                 </span>
@@ -947,7 +987,7 @@ function CreateQuizContent() {
             )}
 
             {feedback && (
-              <div className="mt-6 p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+              <div className="mt-3 p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <p
                     className={`font-bold text-sm ${
@@ -999,27 +1039,30 @@ function CreateQuizContent() {
               </div>
             )}
 
+              </div>
+            </div>
+
             {feedback ? (
               <button
                 onClick={handleNextQuestion}
                 disabled={!pendingQuestion}
-                className="w-full mt-6 py-3.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl font-semibold disabled:opacity-50 transition"
+                className="flex-none w-full mt-3 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl font-semibold disabled:opacity-50 transition"
               >
                 Next Adaptive Question →
               </button>
             ) : (
-              <div className="mt-6 flex gap-3">
+              <div className="flex-none mt-3 flex gap-3">
                 <button
                   onClick={() => submitAnswer(-1, true)}
                   disabled={checkingAnswer}
-                  className="px-6 py-3.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-semibold disabled:opacity-50 transition"
+                  className="px-6 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl font-semibold disabled:opacity-50 transition"
                 >
                   Skip
                 </button>
                 <button
                   onClick={() => selectedAnswer !== null && submitAnswer(selectedAnswer)}
                   disabled={selectedAnswer === null || checkingAnswer}
-                  className="flex-1 py-3.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl font-semibold disabled:opacity-50 transition"
+                  className="flex-1 py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl font-semibold disabled:opacity-50 transition"
                 >
                   {checkingAnswer ? "Evaluating & Adapting..." : "Submit Answer"}
                 </button>
@@ -1053,7 +1096,9 @@ function CreateQuizContent() {
                     type="button"
                     onClick={() => {
                       setExamMode("custom");
-                      setTopic(wt);
+                      const parts = splitTopic(wt);
+                      setSubject(parts.subject);
+                      setTopic(parts.topic);
                       setTitle(`Weak-Area Mastery: ${wt}`);
                     }}
                     className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-medium transition"
@@ -1161,22 +1206,38 @@ function CreateQuizContent() {
               </div>
             )}
 
-            <div className="grid md:grid-cols-2 gap-5">
-              {examMode !== "syllabus" && (
+            {examMode !== "syllabus" && (
+              <div className="grid md:grid-cols-2 gap-5">
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                    Topic / Subject Name *
+                    Subject Name *
+                  </label>
+                  <input
+                    type="text"
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    maxLength={100}
+                    placeholder="e.g. DBMS, Operating Systems, COA"
+                    className="w-full px-4 py-3 bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl text-white text-sm outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                    Topic Name (Optional)
                   </label>
                   <input
                     type="text"
                     value={topic}
                     onChange={(e) => setTopic(e.target.value)}
-                    placeholder="e.g. Operating Systems, DBMS, Normalization"
+                    maxLength={100}
+                    placeholder="e.g. Normalization (leave empty for the whole subject)"
                     className="w-full px-4 py-3 bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl text-white text-sm outline-none"
                   />
                 </div>
-              )}
+              </div>
+            )}
 
+            <div className="grid md:grid-cols-3 gap-5">
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
                   Number of Questions
@@ -1193,9 +1254,6 @@ function CreateQuizContent() {
                   ))}
                 </select>
               </div>
-            </div>
-
-            <div className="grid md:grid-cols-3 gap-5">
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
                   Starting Difficulty
@@ -1211,7 +1269,6 @@ function CreateQuizContent() {
                   <option value="expert">Expert</option>
                 </select>
               </div>
-
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
                   Quiz Timer (Optional)
@@ -1228,19 +1285,8 @@ function CreateQuizContent() {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                  Custom Title (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Auto-named"
-                  className="w-full px-4 py-3 bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl text-white text-sm outline-none"
-                />
-              </div>
             </div>
+
 
             <button
               onClick={() => handleGenerate()}
