@@ -21,6 +21,7 @@ export interface AdaptiveQuestion {
   difficulty: Difficulty;
   topic: string;
   subtopic?: string;
+  insideTopic?: boolean; // the AI's own on-topic check; removed before the student sees the question
   verification?: QuestionVerification;
 }
 
@@ -38,6 +39,8 @@ export interface TopicBlueprint {
   year: string; // e.g. "2025" (or empty)
   sections: { name: string; subtopics: string[] }[];
   questionStyle: string;
+  focus: string; // a narrow topic inside a bigger subject, e.g. "Normalization" for "DBMS normalization" (empty if none)
+  outside: string[]; // nearby topics of the same subject that must NOT be asked
 }
 
 const blueprintCache = new Map<string, TopicBlueprint | null>();
@@ -60,6 +63,12 @@ Decide what they want to PRACTISE.
   They do NOT want facts about the test (duration, marks, cut-off, eligibility, number of sections, dates).
   If it is unclear whether they want facts or practice, choose practice.
 - Otherwise (a normal subject such as "Photosynthesis" or "Operating Systems") kind = "subject".
+- If the student names ONE SPECIFIC TOPIC inside a bigger subject (examples: "DBMS normalization", "operating system deadlocks",
+  "computer networks subnetting", "organic chemistry alkenes"), they want questions ONLY about that topic.
+  Set "focus" to that narrow topic, make "sections" cover ONLY parts that lie INSIDE the focus topic, and list in "outside"
+  up to 10 other topics of the same bigger subject that must NOT be asked
+  (for "DBMS normalization": transactions, SQL queries, NoSQL, indexing, ER diagrams, concurrency control, file organisation).
+  If the student typed only the whole subject (e.g. "DBMS") or an exam, focus = "" and outside = [].
 
 Return ONLY valid JSON:
 {
@@ -69,14 +78,17 @@ Return ONLY valid JSON:
   "sections": [
     { "name": "section or area that really appears in that test", "subtopics": ["skill area", "skill area"] }
   ],
-  "questionStyle": "one or two sentences: how questions in this test look (length, numbers, typical traps)"
+  "questionStyle": "one or two sentences: how questions in this test look (length, numbers, typical traps)",
+  "focus": "the narrow topic the quiz must stay inside, or empty",
+  "outside": ["nearby topic to avoid", "nearby topic to avoid"]
 }
 
 Rules:
 - Subtopics are SKILLS or concepts (e.g. "Percentages", "Time and Work", "Syllogisms", "Reading comprehension"),
   never facts about the exam.
 - If the student named only one section (e.g. "TCS quantitative aptitude"), list only that section.
-- For a normal subject, "sections" may list its 3 to 6 main areas.
+- For a normal subject, "sections" may list its 3 to 6 main areas. With a focus topic, list only the parts of that topic
+  (for "normalization": functional dependencies, candidate keys, 1NF, 2NF, 3NF, BCNF, decomposition, lossless join, 4NF).
 - At most 6 sections and 12 subtopics each.
 `;
 
@@ -95,6 +107,8 @@ Rules:
       year: String(parsed.year || "").trim().slice(0, 10),
       sections,
       questionStyle: String(parsed.questionStyle || "").trim().slice(0, 400),
+      focus: parsed.kind === "exam_practice" ? "" : String(parsed.focus || "").trim().slice(0, 100),
+      outside: parsed.kind === "exam_practice" ? [] : cleanList(parsed.outside, 10),
     };
   } catch (e) {
     console.warn("Topic understanding failed, using the general prompt:", e);
@@ -136,7 +150,27 @@ ${areas ? `Areas to cover (spread the questions across them and vary the subtopi
       blueprint.questionStyle ? `Typical style: ${blueprint.questionStyle}\n` : ""
     }`;
   }
+  if (blueprint.focus) {
+    return `
+STRICT TOPIC FOCUS: every question must be about "${blueprint.focus}" and nothing else.
+${areas ? `Parts of this topic (spread the questions across them and vary the subtopic):\n${areas}\n` : ""}${
+      blueprint.outside.length
+        ? `Do NOT ask about these, even though they belong to the same subject: ${blueprint.outside.join(", ")}.\n`
+        : ""
+    }`;
+  }
   return areas ? `\nMain areas of this subject (vary the subtopic):\n${areas}\n` : "";
+}
+
+// True when a question drifted outside the topic the student asked for.
+function isOffFocus(q: AdaptiveQuestion, plan?: TopicBlueprint | null): boolean {
+  if (!plan?.focus) return false;
+  if (q.insideTopic === false) return true; // the AI itself said it left the topic
+  const tag = (q.subtopic || "").toLowerCase();
+  return plan.outside.some((term) => {
+    const t = term.toLowerCase().trim();
+    return t.length > 2 && new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(tag);
+  });
 }
 
 function getPrompt(
@@ -183,6 +217,7 @@ Difficulty: ${difficultyGuidance[difficulty]}
 ${blueprintSection(blueprint)}${syllabusSection}${avoidSection}${hint}
 Core rules (very important):
 - Test the SUBJECT ITSELF: every question is a problem to solve or a concept to apply.
+- Stay strictly inside the Topic above. If it is one part of a bigger subject, never drift to other parts of that subject.
 - NEVER ask about the exam, test, company or course itself (duration, number of questions or sections, marking scheme,
   qualifying or cut-off marks, eligibility, registration, dates, history, selection process, "full form of ...").
   The only exception is when the topic is explicitly about those facts.
@@ -195,6 +230,7 @@ Rules:
 - correctAnswer must be the zero-based option index (0, 1, 2, or 3).
 - Include a clear, concise explanation.
 - Include a specific "subtopic" tag for weak-area analytics.
+- Set "insideTopic" to true only if the question is directly about the Topic above, otherwise false.
 - Return valid JSON only.
 
 Required format:
@@ -205,7 +241,8 @@ Required format:
       "options": ["Option A", "Option B", "Option C", "Option D"],
       "correctAnswer": 0,
       "explanation": "Explanation",
-      "subtopic": "Subtopic Name"
+      "subtopic": "Subtopic Name",
+      "insideTopic": true
     }
   ]
 }
@@ -268,6 +305,7 @@ function parseQuestions(
       difficulty,
       topic,
       subtopic: q.subtopic ? String(q.subtopic) : topic,
+      insideTopic: q.insideTopic === false || q.insideTopic === "false" ? false : true,
       verification: {
         isVerified: false,
         confidence: 0,
@@ -408,7 +446,12 @@ export async function generateAdaptiveQuestions(
       lastBatch = batch;
 
       let askedAboutExam = 0;
+      let offTopic = 0;
       for (const q of batch) {
+        if (isOffFocus(q, plan)) {
+          offTopic++;
+          continue; // drifted to another part of the subject
+        }
         if (!allowMeta && isAboutTheExam(q.question, plan?.exam)) {
           askedAboutExam++;
           continue; // an exam-facts question, not a practice question
@@ -416,12 +459,15 @@ export async function generateAdaptiveQuestions(
         const key = normalize(q.question);
         if (seen.has(key)) continue; // exact repeat
         seen.add(key);
+        delete q.insideTopic;
         collected.push(q);
       }
 
       hint =
         askedAboutExam > 0
           ? "\nIMPORTANT: your previous answer included questions ABOUT the exam itself. Write only problem-solving practice questions.\n"
+          : offTopic > 0
+          ? `\nIMPORTANT: your previous answer included questions outside "${plan?.focus}". Every question must be about ${plan?.focus} only.\n`
           : "";
     } catch (error) {
       // The AI sometimes replies in the wrong format, so ask again
@@ -432,7 +478,7 @@ export async function generateAdaptiveQuestions(
 
   if (collected.length > 0) return collected.slice(0, count);
   // A repeated question is better than stopping the quiz
-  if (lastBatch.length > 0) return lastBatch.slice(0, count);
+  if (lastBatch.length > 0) return lastBatch.slice(0, count).map(({ insideTopic, ...rest }) => rest);
   throw lastError instanceof Error ? lastError : new Error("Question generation failed");
 }
 
