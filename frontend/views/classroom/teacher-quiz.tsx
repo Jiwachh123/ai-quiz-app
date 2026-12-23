@@ -17,6 +17,7 @@ interface StudentRow {
   total: number;
   timeTaken: number;
   rank: number | null;
+  note?: string;
 }
 
 export default function TeacherQuizPage() {
@@ -124,7 +125,7 @@ export default function TeacherQuizPage() {
                       {students.map((s, i) => (
                         <tr key={s.studentId} className="border-t border-slate-800">
                           <td className="px-5 py-2.5 font-bold">{s.submitted ? (quiz.closed ? `#${s.rank}` : `#${i + 1}`) : "—"}</td>
-                          <td className="px-3 py-2.5">{s.name}<div className="text-xs text-slate-500">{s.email}</div></td>
+                          <td className="px-3 py-2.5">{s.name}<div className="text-xs text-slate-500">{s.email}</div>{s.note && <div className="text-xs text-amber-400 mt-0.5">Auto-submitted: {s.note}</div>}</td>
                           {s.submitted ? (
                             <>
                               <td className="px-3 py-2.5 font-semibold">{s.score}%</td>

@@ -29,16 +29,25 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     const score = Math.round((correct / total) * 100);
     const timeTaken = Math.max(0, Math.min(Number(body.timeTaken) || 0, 60 * 60 * 6));
 
+    // Set when the proctoring system submitted the test for the student (tab switch, camera covered ...)
+    const note = typeof body.autoSubmitReason === "string" ? body.autoSubmitReason.trim().slice(0, 120) : "";
+    const row = {
+      quiz_id: id,
+      student_id: user.id,
+      answers,
+      correct_count: correct,
+      total,
+      score,
+      time_taken: Math.round(timeTaken),
+    };
     try {
-      await dbInsert("classroom_submissions", {
-        quiz_id: id,
-        student_id: user.id,
-        answers,
-        correct_count: correct,
-        total,
-        score,
-        time_taken: Math.round(timeTaken),
-      });
+      try {
+        await dbInsert("classroom_submissions", note ? { ...row, submit_note: note } : row);
+      } catch (e: any) {
+        if (e?.code === "23505" || !note) throw e;
+        // The submit_note column has not been added in Supabase yet (schema-4-proctoring.sql): save without the note
+        await dbInsert("classroom_submissions", row);
+      }
     } catch (e: any) {
       if (e?.code === "23505") return fail("You have already submitted this quiz.", 409);
       throw e;

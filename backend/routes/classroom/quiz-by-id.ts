@@ -49,6 +49,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
           timeTaken: sub?.time_taken ?? 0,
           rank: sub?.rank ?? null,
           submittedAt: sub?.submitted_at ?? null,
+          note: sub?.submit_note ?? "", // why the test was auto-submitted (empty for a normal submit)
         };
       });
       // submitted students first, best score on top; then those who did not submit

@@ -18,6 +18,8 @@ An AI-powered adaptive quiz platform built with **Next.js 15, TypeScript and Tai
 - Students join with the code and can attempt only until the deadline.
 - After the deadline every submission is checked and ranked (score first, then time; ties share a rank). The teacher gets a ranked class report (screen + PDF) and each student keeps the quiz, answers and rank permanently.
 - Teachers can export the question paper as a PDF.
+- **Proctored tests:** students must allow camera and microphone (checked live in the browser, nothing recorded or uploaded). Switching tab or app, leaving full screen, closing the page, covering the camera, a second person in view or continuous talking submits the test immediately, and the teacher sees the reason next to the student's name. Camera and microphone need `https://` or `localhost`.
+- Every student sees the questions and answer options in a different order.
 
 **Accounts and platform**
 - Email + OTP sign-up, Google sign-in, forgot-password. Accounts and all user data live in Supabase, so they follow you to any device.
@@ -81,7 +83,7 @@ npm install
 ### 2. Set up the database
 
 1. Supabase > SQL Editor > New query.
-2. Run these files from `backend/database/` one at a time, in this order: `schema.sql`, `schema-3-contact.sql`, `schema-2-user-data.sql`.
+2. Run these files from `backend/database/` one at a time, in this order: `schema.sql`, `schema-3-contact.sql`, `schema-2-user-data.sql`, `schema-4-proctoring.sql`.
 3. Supabase > Project Settings > API: copy the Project URL and the secret / `service_role` key.
 
 ### 3. Add your keys
